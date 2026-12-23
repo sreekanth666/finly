@@ -1,23 +1,22 @@
-import { Input, Typography } from 'heroui-native';
-import { ArrowLeft } from '@/components/icons';
+import { Typography } from 'heroui-native';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Button } from './button';
-import { FilterChipBar } from './filter-chip-bar';
+import { ChipWrap } from './chip';
 import { FormScreen } from './form-screen';
 import { Icon } from './icon';
-import { SectionHeader } from './section-header';
+import { TextField } from './text-field';
+import { Check } from '@/components/icons';
 
 import type { AccountType } from '@/db/schema';
 import {
   ACCOUNT_COLOR_TOKENS,
-  ACCOUNT_TYPE_ICONS,
-  ACCOUNT_TYPE_LABELS,
+  ACCOUNT_SWATCHES,
   ACCOUNT_TYPE_OPTIONS,
   type AccountColorToken,
 } from '@/features/accounts/presentation';
-import { useAppColor } from '@/theme';
+import { formatMinor, rupees } from '@/domain/money';
 
 export type AccountDraft = {
   name: string;
@@ -41,7 +40,16 @@ const EMPTY_DRAFT: AccountDraft = {
   colorToken: 'accent',
 };
 
-const isValidStatementDay = (value: string) => {
+/** Spelled out per token so the CSS compiler sees each one. */
+const SWATCH_FILL: Record<AccountColorToken, string> = {
+  accent: 'bg-swatch-accent',
+  warning: 'bg-swatch-warning',
+  iris: 'bg-swatch-iris',
+  income: 'bg-swatch-income',
+  danger: 'bg-swatch-danger',
+};
+
+const isValidDay = (value: string) => {
   if (value.length === 0) return true;
   const day = Number(value);
 
@@ -74,32 +82,42 @@ export function AccountEditor({
   onSubmit,
   onClose,
 }: AccountEditorProps) {
-  const seed = { ...EMPTY_DRAFT, ...initial };
-  const [draft, setDraft] = useState<AccountDraft>(seed);
-  const swatches = useAppColor(ACCOUNT_COLOR_TOKENS);
+  const [draft, setDraft] = useState<AccountDraft>({ ...EMPTY_DRAFT, ...initial });
 
   const set = <K extends keyof AccountDraft>(key: K, value: AccountDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
+  const setDay = (key: 'statementDay' | 'paymentDueDay', value: string) =>
+    set(key, value.replace(/\D/g, '').slice(0, 2));
 
   const isCard = draft.type === 'credit_card';
+  /* Also shown when already filled in, so what an account holds stays editable
+     and an error is never on a field that is out of sight. */
+  const showBank =
+    isCard || draft.type === 'bank' || draft.issuer.length > 0 || draft.last4.length > 0;
   const last4Valid = draft.last4.length === 0 || draft.last4.length === 4;
-  const statementDayValid = isValidStatementDay(draft.statementDay);
+  /* Days are only saved for a card, so only a card's can block saving. */
+  const statementDayValid = !isCard || isValidDay(draft.statementDay);
+  const dueDayValid = !isCard || isValidDay(draft.paymentDueDay);
   /* A card must carry a limit — §5 has a CHECK for it, and refusing here beats
      surfacing SQLITE_CONSTRAINT after the user hits Save. */
   const limitValid = !isCard || Number(draft.creditLimit.replace(/[^\d.]/g, '')) > 0;
   const canSave =
-    draft.name.trim().length > 0 && last4Valid && statementDayValid && limitValid && !isSubmitting;
+    draft.name.trim().length > 0 &&
+    last4Valid &&
+    statementDayValid &&
+    dueDayValid &&
+    limitValid &&
+    !isSubmitting;
 
   return (
     <FormScreen
       title={title}
-      closeIcon={ArrowLeft}
       onClose={onClose}
-      contentContainerClassName="gap-5 pb-6 pt-2"
+      contentContainerClassName="gap-4 px-5 pt-2 pb-6"
       footer={
         <>
           {errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-body-sm text-danger">
               {errorMessage}
             </Typography>
           )}
@@ -110,120 +128,121 @@ export function AccountEditor({
           />
         </>
       }>
-      <View className="items-center gap-2 py-2">
-        <View className="size-16 items-center justify-center rounded-3xl bg-surface">
-          <Icon icon={ACCOUNT_TYPE_ICONS[draft.type]} color={draft.colorToken} size={28} />
+      <ChipWrap
+        accessibilityLabel="Type"
+        options={ACCOUNT_TYPE_OPTIONS}
+        selectedId={draft.type}
+        onSelect={(type) => set('type', type)}
+        size="lg"
+        columns={2}
+      />
+
+      <TextField
+        label="Name"
+        placeholder="HDFC Millennia"
+        value={draft.name}
+        onChangeText={(value) => set('name', value)}
+      />
+
+      {showBank && (
+        <View className="gap-1.5">
+          {/* Bottom-aligned so the inputs stay level if one label wraps. */}
+          <View className="flex-row items-end gap-2.5">
+            <TextField
+              containerClassName="flex-[3]"
+              label="Bank"
+              placeholder="HDFC Bank"
+              value={draft.issuer}
+              onChangeText={(value) => set('issuer', value)}
+            />
+            <TextField
+              containerClassName="flex-[2]"
+              label="Last 4 digits"
+              placeholder="4821"
+              value={draft.last4}
+              onChangeText={(value) => set('last4', value.replace(/\D/g, '').slice(0, 4))}
+              keyboardType="number-pad"
+              maxLength={4}
+            />
+          </View>
+          {!last4Valid && (
+            <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
+              Enter all four digits, or leave it blank.
+            </Typography>
+          )}
         </View>
-        <Typography type="body-sm" color="muted">
-          {ACCOUNT_TYPE_LABELS[draft.type]}
-        </Typography>
-      </View>
-
-      <View className="gap-2 px-5">
-        <SectionHeader label="Name" />
-        <Input
-          placeholder="HDFC Millennia"
-          value={draft.name}
-          onChangeText={(value) => set('name', value)}
-        />
-      </View>
-
-      <View className="gap-2">
-        <View className="px-5">
-          <SectionHeader label="Type" />
-        </View>
-        <FilterChipBar
-          options={ACCOUNT_TYPE_OPTIONS}
-          selectedId={draft.type}
-          onSelect={(type) => set('type', type)}
-        />
-      </View>
-
-      <View className="gap-2 px-5">
-        <SectionHeader label="Issuer" />
-        <Input
-          placeholder="HDFC Bank"
-          value={draft.issuer}
-          onChangeText={(value) => set('issuer', value)}
-        />
-      </View>
-
-      <View className="gap-2 px-5">
-        <SectionHeader label="Last 4 digits" />
-        <Input
-          placeholder="4821"
-          value={draft.last4}
-          onChangeText={(value) => set('last4', value.replace(/\D/g, '').slice(0, 4))}
-          keyboardType="number-pad"
-          maxLength={4}
-        />
-        {!last4Valid && (
-          <Typography type="body-xs" className="text-danger">
-            Enter all four digits, or leave it blank.
-          </Typography>
-        )}
-      </View>
+      )}
 
       {isCard && (
         <>
-          <View className="gap-2 px-5">
-            <SectionHeader label="Credit limit" />
-            <Input
-              placeholder="4000"
-              value={draft.creditLimit}
-              onChangeText={(value) => set('creditLimit', value.replace(/[^\d.]/g, ''))}
-              keyboardType="decimal-pad"
-            />
-            <Typography type="body-xs" color="muted">
-              Utilisation is this cycle’s spend against the limit.
-            </Typography>
-          </View>
+          <TextField
+            label="Credit limit"
+            placeholder={formatMinor(rupees(40000), { showFraction: false })}
+            value={draft.creditLimit}
+            onChangeText={(value) => set('creditLimit', value.replace(/[^\d.]/g, ''))}
+            keyboardType="decimal-pad"
+          />
 
-          <View className="gap-2 px-5">
-            <SectionHeader label="Statement day" />
-            <Input
-              placeholder="18"
-              value={draft.statementDay}
-              onChangeText={(value) => set('statementDay', value.replace(/\D/g, '').slice(0, 2))}
-              keyboardType="number-pad"
-              maxLength={2}
-            />
-            <Typography
-              type="body-xs"
-              className={statementDayValid ? 'text-muted' : 'text-danger'}>
-              {statementDayValid
-                ? 'A day past the end of a short month falls back to its last day.'
-                : 'Pick a day between 1 and 31.'}
-            </Typography>
+          <View className="gap-2">
+            <View className="flex-row items-end gap-2.5">
+              <TextField
+                containerClassName="flex-1"
+                label="Statement day"
+                placeholder="18"
+                value={draft.statementDay}
+                onChangeText={(value) => setDay('statementDay', value)}
+                keyboardType="number-pad"
+                maxLength={2}
+              />
+              <TextField
+                containerClassName="flex-1"
+                label="Payment due day"
+                placeholder="5"
+                value={draft.paymentDueDay}
+                onChangeText={(value) => setDay('paymentDueDay', value)}
+                keyboardType="number-pad"
+                maxLength={2}
+              />
+            </View>
+            {statementDayValid && dueDayValid ? (
+              <Typography className="type-caption px-1 text-muted">
+                Both are printed on your card statement.
+              </Typography>
+            ) : (
+              <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
+                {statementDayValid
+                  ? 'A payment due day is between 1 and 31.'
+                  : 'A statement day is between 1 and 31.'}
+              </Typography>
+            )}
           </View>
         </>
       )}
 
-      <View className="gap-2 px-5">
-        <SectionHeader label="Colour" />
-        <View className="flex-row gap-3">
-          {ACCOUNT_COLOR_TOKENS.map((token, index) => (
-            <Pressable
-              key={token}
-              accessibilityRole="button"
-              accessibilityLabel={token}
-              accessibilityState={{ selected: draft.colorToken === token }}
-              onPress={() => set('colorToken', token)}
-              className={
-                draft.colorToken === token
-                  ? 'size-10 items-center justify-center rounded-full border-2 border-foreground'
-                  : 'size-10 items-center justify-center rounded-full border-2 border-transparent active:opacity-60'
-              }>
-              <View
-                className="size-7 rounded-full"
-                style={{ backgroundColor: swatches[index] }}
-              />
-            </Pressable>
-          ))}
-        </View>
-        <Typography type="body-xs" color="muted">
-          Stored as a theme token, so it follows the palette rather than pinning a colour.
+      <View className="gap-1.5">
+        <Typography type="body" weight="semibold" className="pl-1">
+          Colour
         </Typography>
+        {/* Shrinks to fit five across a 320 screen. */}
+        <View className="flex-row gap-2.5">
+          {ACCOUNT_COLOR_TOKENS.map((token) => {
+            const isSelected = draft.colorToken === token;
+
+            return (
+              <Pressable
+                key={token}
+                accessibilityRole="button"
+                accessibilityLabel={ACCOUNT_SWATCHES[token].label}
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => set('colorToken', token)}
+                className={`aspect-square max-w-[52px] flex-1 items-center justify-center rounded-full active:opacity-60 ${SWATCH_FILL[token]}`}>
+                {isSelected && (
+                  <Icon icon={Check} color="accent-foreground" size={24} strokeWidth={2.8} />
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </FormScreen>
   );

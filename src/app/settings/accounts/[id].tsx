@@ -41,7 +41,7 @@ export default function EditAccountScreen() {
   return (
     <AccountEditor
       title="Edit account"
-      submitLabel="Save changes"
+      submitLabel="Save"
       initial={rowToDraft(row)}
       isSubmitting={save.isPending}
       errorMessage={save.errorMessage}

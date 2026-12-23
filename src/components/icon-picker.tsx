@@ -1,21 +1,20 @@
 import { Typography } from 'heroui-native';
-import { Search, X } from '@/components/icons';
 import { useMemo, useState } from 'react';
-import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, View, type TextInputProps } from 'react-native';
 
 import { Icon } from './icon';
 import { iconFor } from './icon-registry';
+import { SearchField } from './search-field';
 
 import { iconLabel, searchIcons, type CategoryIconName } from '@/domain/category-icons';
-import { useAppColor } from '@/theme';
 
 /** Spelled out per state so the CSS compiler sees both. */
 const TILE = {
-  selected: 'size-11 items-center justify-center rounded-xl bg-accent',
-  idle: 'size-11 items-center justify-center rounded-xl bg-surface-secondary',
+  selected: 'size-12 items-center justify-center rounded-[16px] bg-accent',
+  idle: 'size-12 items-center justify-center rounded-[16px] bg-surface-secondary',
 } as const;
 
-/** The tile's 44pt plus the least room a column may have around it. */
+/** The tile's 48pt plus the least room a column may have around it. */
 const MIN_CELL = 52;
 
 export type IconPickerProps = {
@@ -44,7 +43,6 @@ export function IconPicker({
   onSearchFocus,
   onSearchBlur,
 }: IconPickerProps) {
-  const mutedColor = useAppColor('muted');
   const [query, setQuery] = useState('');
   /* Measured rather than a fractional class: the column count comes from the
      room there is, and each cell is an exact share of it, so the last column
@@ -58,31 +56,15 @@ export function IconPicker({
 
   return (
     <View className="gap-3">
-      <View className="flex-row items-center gap-2 rounded-2xl bg-surface-secondary px-3">
-        <Icon icon={Search} color="muted" size={16} />
-        <TextInput
-          className="type-body-sm flex-1 py-2.5 text-foreground"
-          placeholder="Search icons — rent, cab, netflix…"
-          placeholderTextColor={mutedColor}
-          value={query}
-          onChangeText={setQuery}
-          onFocus={onSearchFocus}
-          onBlur={onSearchBlur}
-          autoCorrect={false}
-          autoCapitalize="none"
-          returnKeyType="search"
-          accessibilityLabel="Search icons"
-        />
-        {query.length > 0 && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            hitSlop={8}
-            onPress={() => setQuery('')}>
-            <Icon icon={X} color="muted" size={16} />
-          </Pressable>
-        )}
-      </View>
+      <SearchField
+        placeholder="Search icons — rent, cab, netflix…"
+        value={query}
+        onChangeText={setQuery}
+        onFocus={onSearchFocus}
+        onBlur={onSearchBlur}
+        autoCapitalize="none"
+        accessibilityLabel="Search icons"
+      />
 
       <View
         accessibilityRole="radiogroup"
@@ -104,8 +86,8 @@ export function IconPicker({
               <View className={isSelected ? TILE.selected : TILE.idle}>
                 <Icon
                   icon={iconFor(name)}
-                  color={isSelected ? 'accent-foreground' : 'muted'}
-                  size={18}
+                  color={isSelected ? 'accent-foreground' : 'link'}
+                  size={22}
                 />
               </View>
             </Pressable>
@@ -114,7 +96,7 @@ export function IconPicker({
       </View>
 
       {matches.length === 0 && (
-        <Typography type="body-xs" color="muted">
+        <Typography className="type-caption text-muted">
           {`No icon matches “${query.trim()}”.`}
         </Typography>
       )}
