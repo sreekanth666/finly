@@ -1,14 +1,15 @@
 import { router } from 'expo-router';
-import { Input, Typography } from 'heroui-native';
-import { ArrowLeft, Settings } from '@/components/icons';
+import { Typography } from 'heroui-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { FormScreen } from '@/components/form-screen';
+import { GroupCard } from '@/components/group-card';
 import { ProfileAvatar } from '@/components/profile-avatar';
-import { SectionHeader } from '@/components/section-header';
 import { SettingsRow } from '@/components/settings-row';
+import { SettingsHeading } from '@/components/settings-screen';
+import { TextField } from '@/components/text-field';
 import { setProfileName } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
 import { formatPeriodLong } from '@/domain/period';
@@ -47,13 +48,12 @@ export default function ProfileScreen() {
   return (
     <FormScreen
       title="Profile"
-      closeIcon={ArrowLeft}
       onClose={() => router.back()}
-      contentContainerClassName="gap-6 px-5 pb-8 pt-4"
+      contentContainerClassName="gap-3.5 px-5 pb-8 pt-3"
       footer={
         <>
           {save.errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {save.errorMessage}
             </Typography>
           )}
@@ -75,12 +75,12 @@ export default function ProfileScreen() {
             app shows, and having it change under a half-typed name would
             claim the edit had already landed. */}
         <ProfileAvatar name={name} size="lg" />
-        <View className="items-center gap-0.5">
-          <Typography type="h4" weight="semibold">
+        <View className="items-center">
+          <Typography type="h4" weight="semibold" className="text-center" numberOfLines={2}>
             {name ?? 'No name set'}
           </Typography>
           {summary.data !== undefined && (
-            <Typography type="body-xs" color="muted">
+            <Typography className="type-caption text-muted">
               {summary.data.since === null
                 ? 'Nothing logged yet'
                 : `Tracking since ${formatPeriodLong(summary.data.since)}`}
@@ -89,67 +89,33 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <View className="gap-3">
-        <SectionHeader label="Name" />
-        <NameField value={current} onChangeText={setDraft} />
-        <Typography type="body-xs" color="muted" className="px-1">
-          Only ever stored on this phone, and only used to say hello. Clear it to
-          go back to a plain greeting.
-        </Typography>
-      </View>
+      <TextField
+        label="Name"
+        helper="Only ever stored on this phone, and only used to say hello. Clear it to go back to a plain greeting."
+        placeholder="Your name"
+        value={current}
+        onChangeText={setDraft}
+        autoCapitalize="words"
+        autoComplete="name"
+        accessibilityLabel="Your name"
+      />
 
-      <View className="gap-3">
-        <SectionHeader label="So far" />
-        <View className="rounded-3xl bg-surface">
-          <SettingsRow
-            isFirst
-            label="Expenses logged"
-            value={
-              summary.data === undefined
-                ? '—'
-                : plural(summary.data.expenseCount, 'expense', 'expenses')
-            }
-          />
-          <SettingsRow
-            isFirst={false}
-            label="Spending in"
-            value={summary.data?.currency.code ?? '—'}
-          />
-        </View>
-      </View>
+      <SettingsHeading label="So far" />
+      <GroupCard>
+        <SettingsRow
+          label="Expenses logged"
+          value={
+            summary.data === undefined
+              ? '—'
+              : plural(summary.data.expenseCount, 'expense', 'expenses')
+          }
+        />
+        <SettingsRow label="Spending in" value={summary.data?.currency.code ?? '—'} />
+      </GroupCard>
 
-      <View className="gap-3">
-        <View className="rounded-3xl bg-surface">
-          <SettingsRow
-            isFirst
-            icon={Settings}
-            iconTone="iris"
-            label="Settings"
-            description="Budget, accounts, categories and data"
-            onPress={() => navigate('/settings')}
-          />
-        </View>
-      </View>
+      <GroupCard>
+        <SettingsRow label="Settings" onPress={() => navigate('/settings')} />
+      </GroupCard>
     </FormScreen>
-  );
-}
-
-/** Split out so the keyboard-aware input doesn't re-render the whole screen. */
-function NameField({
-  value,
-  onChangeText,
-}: {
-  value: string;
-  onChangeText: (next: string) => void;
-}) {
-  return (
-    <Input
-      placeholder="Your name"
-      value={value}
-      onChangeText={onChangeText}
-      autoCapitalize="words"
-      autoComplete="name"
-      accessibilityLabel="Your name"
-    />
   );
 }

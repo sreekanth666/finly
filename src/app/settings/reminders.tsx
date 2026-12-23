@@ -1,15 +1,14 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
-import { router } from 'expo-router';
-import { Switch, Typography } from 'heroui-native';
-import { ArrowLeft, BellRing, BellOff, Clock } from '@/components/icons';
+import { Typography } from 'heroui-native';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
-import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
+import { ErrorState } from '@/components/error-state';
+import { GroupCard } from '@/components/group-card';
+import { SettingsRow } from '@/components/settings-row';
+import { SettingsScreenFrame } from '@/components/settings-screen';
+import { ToggleRow } from '@/components/toggle';
 import { formatReminderTime, REMINDER_DAYS, type ReminderTime } from '@/domain/reminders';
 import {
   useReminderPermission,
@@ -74,116 +73,83 @@ export default function RemindersSettingsScreen() {
   const failure = setEnabled.errorMessage ?? setTime.errorMessage;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-1 px-3 pt-2">
-        <IconButton icon={ArrowLeft} label="Back" onPress={() => router.back()} />
-        <Typography type="body" weight="semibold">
-          Reminders
-        </Typography>
-      </View>
+    <SettingsScreenFrame title="Reminders">
+      {settings.error !== null ? (
+        <ErrorState error={settings.error} onRetry={settings.refetch} />
+      ) : (
+        <GroupCard>
+          <ToggleRow
+            label="Remind me to log"
+            description="Once a day — skipped on days you’ve already added something."
+            value={isEnabled}
+            isDisabled={settings.data === undefined || setEnabled.isPending}
+            onValueChange={(next) => void toggle(next)}
+            accessibilityLabel="Daily reminder to log expenses"
+          />
 
-      <ScrollView
-        contentContainerClassName="gap-6 px-5 pb-8 pt-4"
-        showsVerticalScrollIndicator={false}>
-        <View className="gap-3">
-          <SectionHeader label="Daily reminder" />
-          <View className="rounded-3xl bg-surface">
-            <View className="flex-row items-center gap-3 px-4 py-3.5">
-              <Icon icon={BellRing} color={isEnabled ? 'accent' : 'muted'} size={18} />
-              <View className="flex-1 gap-0.5">
-                <Typography type="body-sm" weight="semibold">
-                  Remind me to log
-                </Typography>
-                <Typography type="body-xs" color="muted">
-                  Once a day — skipped on days you’ve already added something.
-                </Typography>
+          {/* iOS draws the picker inline and reports every turn of the wheel,
+              so it stays mounted as the compact control. Android opens a dialog
+              on mount that reports once, so it is mounted on press and removed
+              when it answers — the pattern the expense form's date uses. */}
+          {isEnabled &&
+            time !== undefined &&
+            (Platform.OS === 'ios' ? (
+              /* A plain row: a pressable one would swallow the picker for
+                 VoiceOver. */
+              <View className="min-h-[54px] flex-row items-center justify-between gap-3 py-2">
+                <Typography type="body">Time</Typography>
+                <DateTimePicker
+                  value={dateAt(time)}
+                  mode="time"
+                  display="compact"
+                  accentColor={accentColor}
+                  onValueChange={(_event, date) => saveTime(date)}
+                />
               </View>
-              <Switch
-                isSelected={isEnabled}
-                isDisabled={settings.data === undefined || setEnabled.isPending}
-                onSelectedChange={(next) => void toggle(next)}
-                accessibilityLabel="Daily reminder to log expenses"
+            ) : (
+              <SettingsRow
+                label="Time"
+                value={formatReminderTime(time)}
+                accessibilityLabel={`Reminder time, ${formatReminderTime(time)}. Change`}
+                onPress={() => setIsPickerOpen(true)}
               />
-            </View>
+            ))}
+        </GroupCard>
+      )}
 
-            {isEnabled && time !== undefined && (
-              <View className="flex-row items-center gap-3 border-t border-border px-4 py-3.5">
-                <Icon icon={Clock} color="muted" size={18} />
-                <Typography type="body-sm" weight="semibold" className="flex-1">
-                  Time
-                </Typography>
-                {/* iOS draws the picker inline and reports every turn of the
-                    wheel, so it stays mounted as the compact control. Android
-                    opens a dialog on mount that reports once, so it is mounted
-                    on press and removed when it answers — the pattern the
-                    expense form's date uses. */}
-                {Platform.OS === 'ios' ? (
-                  <DateTimePicker
-                    value={dateAt(time)}
-                    mode="time"
-                    display="compact"
-                    accentColor={accentColor}
-                    onValueChange={(_event, date) => saveTime(date)}
-                  />
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Reminder time, ${formatReminderTime(time)}. Change`}
-                    hitSlop={8}
-                    onPress={() => setIsPickerOpen(true)}
-                    className="rounded-full bg-surface-secondary px-3 py-1.5 active:opacity-60">
-                    <Typography type="body-sm" weight="medium">
-                      {formatReminderTime(time)}
-                    </Typography>
-                  </Pressable>
-                )}
-              </View>
-            )}
-          </View>
+      {Platform.OS !== 'ios' && isPickerOpen && time !== undefined && (
+        <DateTimePicker
+          value={dateAt(time)}
+          mode="time"
+          is24Hour
+          accentColor={accentColor}
+          onValueChange={(_event, date) => {
+            setIsPickerOpen(false);
+            saveTime(date);
+          }}
+          onDismiss={() => setIsPickerOpen(false)}
+        />
+      )}
 
-          {Platform.OS !== 'ios' && isPickerOpen && time !== undefined && (
-            <DateTimePicker
-              value={dateAt(time)}
-              mode="time"
-              is24Hour
-              accentColor={accentColor}
-              onValueChange={(_event, date) => {
-                setIsPickerOpen(false);
-                saveTime(date);
-              }}
-              onDismiss={() => setIsPickerOpen(false)}
-            />
-          )}
-
-          {isBlocked && (
-            <View className="gap-3 rounded-3xl bg-surface p-4">
-              <View className="flex-row items-start gap-3">
-                <Icon icon={BellOff} color="warning" size={16} />
-                <Typography type="body-xs" color="muted" className="flex-1">
-                  Notifications are turned off for Finly, so no reminder can be shown. Allow them in
-                  your phone’s settings, then come back here.
-                </Typography>
-              </View>
-              <Button
-                label="Open settings"
-                size="sm"
-                tone="secondary"
-                onPress={() => void Linking.openSettings()}
-              />
-            </View>
-          )}
-
-          {failure !== null && (
-            <Typography type="body-xs" className="px-1 text-danger">
-              {failure}
-            </Typography>
-          )}
-
-          <Typography type="body-xs" color="muted" className="px-1">
-            {`Scheduled on this phone, with nothing sent anywhere. Finly lines up the next ${REMINDER_DAYS} days each time you open it, so if it goes unopened for that long the reminders stop until you come back.`}
+      {isBlocked && (
+        <View className="gap-3.5 rounded-3xl bg-amber px-5 pb-5 pt-[18px]">
+          <Typography type="body" className="text-amber-foreground">
+            Notifications are turned off for Finly, so no reminder can be shown. Allow them in your
+            phone’s settings, then come back here.
           </Typography>
+          <Button label="Open settings" tone="amber" onPress={() => void Linking.openSettings()} />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      )}
+
+      {failure !== null && (
+        <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
+          {failure}
+        </Typography>
+      )}
+
+      <Typography className="type-caption px-5 text-muted">
+        {`Scheduled on this phone, with nothing sent anywhere. Finly lines up the next ${REMINDER_DAYS} days each time you open it, so if it goes unopened for that long the reminders stop until you come back.`}
+      </Typography>
+    </SettingsScreenFrame>
   );
 }
