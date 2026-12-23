@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Alert } from 'react-native';
 
 import { NotFound } from '@/components/not-found';
-import { RuleEditor, type RuleDraft } from '@/components/rule-editor';
+import { RuleEditor, type RuleDraft, type RuleNames } from '@/components/rule-editor';
 import { softDeleteRule, updateRule } from '@/db/repositories/rules';
 import { useAction, useSubmitOnce } from '@/db/use-action';
 import { draftToInput, ruleToDraft } from '@/features/rules/mappers';
@@ -18,8 +18,8 @@ export default function EditRuleScreen() {
   /* Above the early returns with the rest, so the rule id is passed at press
      time. Delete is not guarded here: its confirmation dialog dismisses on the
      first press, which is a stronger guard than this one. */
-  const saveOnce = useSubmitOnce(async (id: string, draft: RuleDraft) => {
-    const outcome = await save.run(id, draftToInput(draft));
+  const saveOnce = useSubmitOnce(async (id: string, draft: RuleDraft, names: RuleNames) => {
+    const outcome = await save.run(id, draftToInput(draft, names));
     if (!outcome.ok) return false;
     router.back();
     return true;
@@ -40,7 +40,7 @@ export default function EditRuleScreen() {
   return (
     <RuleEditor
       title="Edit rule"
-      submitLabel="Save changes"
+      submitLabel="Save rule"
       initial={ruleToDraft(found)}
       isSubmitting={save.isPending}
       errorMessage={save.errorMessage ?? remove.errorMessage}
@@ -57,7 +57,7 @@ export default function EditRuleScreen() {
           },
         ]);
       }}
-      onSubmit={(draft) => void saveOnce.submit(found.id, draft)}
+      onSubmit={(draft, names) => void saveOnce.submit(found.id, draft, names)}
       onClose={() => router.back()}
     />
   );

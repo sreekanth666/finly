@@ -482,15 +482,18 @@ Ordered by what the user knows first:
 1. **Amount** — the system number pad opens on a large amount field, no keyboard hunt.
 2. **Item** — free text; rules match as you type and pre-fill below, with recent
    items as suggestions.
-3. **Category** — chips, most-used first.
-4. **Account** — chips, defaulting to the last used.
+3. **Category** — the five most used as chips, the rest behind "All", where one
+   can be searched for or created without leaving.
+4. **Paid from** — a row that opens the accounts, defaulting to the last used.
 5. **Date** — Today by default; Yesterday and a picker one tap away.
 6. **Counts to budget** — a toggle, on by default.
-7. **Note** — collapsed until wanted.
+7. **Note** — one line until it is more.
 
-Save, or **Save & add another** which keeps date and account. A rule-matched
-repeat expense should be four taps: amount, item, confirm, save. Every
-rule-filled field is marked so it's obvious what was decided for you.
+While the number pad is up, a bar above it holds **More details**, which puts the
+pad away, and **Save**. Without it the bar holds **Save, add another**, which
+keeps date and account, and **Save**. A rule-matched repeat expense should be
+four taps: amount, item, confirm, save. Every rule-filled field is marked so it's
+obvious what was decided for you.
 
 ### 7.3 Activity
 
@@ -504,10 +507,13 @@ already filtered.
 
 ### 7.4 Expense detail
 
-Full record, its settlements, and **Add settlement** (amount, date, where the
-money landed, note). Shows "₹500 of ₹500 returned — counts as ₹0". Where a
-credit card exists, **This was a card bill payment** moves the expense to that
-card's payments (D20), with undo; not offered once money has come back.
+The full record. Category, account, budget flag and note are changed in place;
+the amount, item and date open the form. Below it the bank message it came from,
+its settlements, and **Someone paid me back** (amount, date, where the money
+landed, note). Shows "₹500 of ₹500 returned — counts as ₹0". Where a credit card
+exists, **This was a card bill payment** moves the expense to that card's
+payments (D20), with undo; not offered once money has come back. **Delete** asks
+nothing: it goes back a screen and can be undone there for six seconds.
 
 ### 7.4a Accounts and Card
 
@@ -523,9 +529,12 @@ payments, swipe to delete with undo.
 
 ### 7.5 Rules
 
-Reached from **Settings → Rules**, not a tab. List by priority with an on/off switch and a "used 34 times" stat. Editor:
-conditions, actions, and a live preview of how many existing expenses would match
-— so a rule can be judged before it's saved.
+Reached from **Settings → Auto-fill rules**, not a tab. Listed in the order they
+run, paused ones apart, each as a sentence with an on/off switch and a "Used 34
+times" stat. The editor is a sentence too: each word that can change is a pill
+that opens its choices. It shows a live preview of how many existing expenses
+would match, so a rule can be judged before it's saved. The name (suggested when
+left empty) and priority are under **More options**.
 
 ### 7.6 Insights (D13, D24)
 
@@ -549,27 +558,33 @@ Finly learned from your choices** (D21). The developer's report (D19) can includ
 **Help improve detection**: skeletons of reviewed messages and what the user did
 with each.
 
-### 7.8 Review inbox (D17)
+### 7.8 Detected expenses, the review inbox (D17)
 
-A pushed route, not a tab, reached from a count on the Home header and
-a home banner. Sections: **Needs review** (debits), **Maybe** (low confidence,
-or a payment the reader doubts — D21 — with a line on the review screen saying
-why),
+A pushed route, not a tab, reached from the amber card on Home and Activity and
+from Settings. Sections: **Needs review** (debits), **Maybe** (low confidence, or
+a payment the reader doubts — D21 — with a line on the review screen saying why),
 **Money in** (credits, which can settle an expense under D1 and never become
-income under D4), and **Filtered** (OTPs, offers, statements, reminders, failed
-payments, card-bill and investment transfers, and messages that show no sign
-of money — no money verb, card or account, and no amount or no bank behind
+income under D4), and **Ignored messages** (OTPs, offers, statements, reminders,
+failed payments, card-bill and investment transfers, and messages that show no
+sign of money — no money verb, card or account, and no amount or no bank behind
 it), collapsed but always rescuable.
-Confirm opens the ordinary expense form prefilled, so rules (D7) still apply;
-the first time a card or account tail is seen it asks which account it is and
-remembers it on that account's `last4`. Choosing a category can save a rule, so
-what the app learns is visible in Settings → Rules rather than hidden.
 
-Batch actions: **Add all** and **Discard all** cover the three visible
-sections, Filtered has its own **Discard all**, and marking rows offers **Add
-marked** and **Discard marked**. Every batch asks for confirmation first, is all
-or nothing, and can be undone from the toast. A batch add takes only what one
-tap could confirm (a sure amount in the app's currency, from Needs review);
+Each payment is a card whose button names the next step: **Add** when nothing is
+missing, else **Choose account**, **Choose category**, **Keep both** for a
+possible second copy, or **Check**. Opening one shows the message with what was
+read picked out, above the ordinary expense form prefilled, so rules (D7) still
+apply; the first time a card or account tail is seen it asks which account it is
+and remembers it on that account's `last4`. A switch can save the category as a
+rule for that payee, so what the app learns is visible in Settings → Auto-fill
+rules rather than hidden. Afterwards the outcome is shown with Undo and the way
+to the others.
+
+Batch actions: **Add N ready** takes exactly the payments whose button says Add;
+**Discard all** covers the three visible sections and Ignored messages has its
+own; **Mark several** (or a long press) offers **Add marked** and **Discard
+marked**. Every batch asks for confirmation first, is all or nothing, and can be
+undone from the toast. A batch add takes only what one tap could confirm (a sure
+amount in the app's currency, from Needs review, not a possible second copy);
 everything else stays for a look, and the confirmation says how many.
 
 ### 7.9 Message formats (D18)
@@ -581,7 +596,7 @@ with Finly's own reading already tagged, a live preview of what the format
 reads from this message and from recent messages from the same sender, and a
 name. Save is refused until the format reads its own example back exactly.
 Saving re-reads everything pending, then offers to email the format to the
-developer. Settings → Transaction detection → Message formats lists them with
+developer. Settings → Payment detection → Formats you taught lists them with
 a switch each, how many new alerts each has read, and the same send button.
 
 ---

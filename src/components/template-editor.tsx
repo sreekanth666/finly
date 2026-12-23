@@ -1,14 +1,15 @@
-import { Input, Typography } from 'heroui-native';
+import { Typography } from 'heroui-native';
 import { CircleCheck, Info, X } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { Button } from './button';
-import { FilterChipBar, type FilterOption } from './filter-chip-bar';
+import { ChipWrap, type ChipOption } from './chip';
 import { FormScreen } from './form-screen';
 import { Icon } from './icon';
-import { SectionHeader } from './section-header';
+import { Segmented } from './segmented';
 import { TemplateShare } from './template-share';
+import { TextField } from './text-field';
 import { FieldPicker, TokenTagger } from './token-tagger';
 
 import { useSubmitOnce } from '@/db/use-action';
@@ -55,13 +56,13 @@ export type TemplateEditorProps = {
 
 type Step = 'sample' | 'tag' | 'saved';
 
-const OUTCOMES: FilterOption<TemplateOutcome>[] = [
+const OUTCOMES: ChipOption<TemplateOutcome>[] = [
   { id: 'transaction', label: 'A payment' },
   { id: 'transfer', label: 'A transfer' },
   { id: 'ignore', label: 'Not a payment' },
 ];
 
-const DIRECTIONS: FilterOption<'debit' | 'credit'>[] = [
+const DIRECTIONS: { id: 'debit' | 'credit'; label: string }[] = [
   { id: 'debit', label: 'Money went out' },
   { id: 'credit', label: 'Money came in' },
 ];
@@ -95,15 +96,23 @@ function Reading({ detection }: { detection: Detection }) {
     <View className="gap-1">
       {rows.map(([label, value]) => (
         <View key={label} className="flex-row justify-between gap-3">
-          <Typography type="body-xs" color="muted">
+          <Typography className="type-caption text-muted">
             {label}
           </Typography>
-          <Typography type="body-xs" weight="semibold" className="shrink text-right">
+          <Typography type="body-sm" weight="semibold" className="shrink text-right">
             {value}
           </Typography>
         </View>
       ))}
     </View>
+  );
+}
+
+function Heading({ children }: { children: string }) {
+  return (
+    <Typography accessibilityRole="header" className="type-heading px-1">
+      {children}
+    </Typography>
   );
 }
 
@@ -240,15 +249,15 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
         onClose={onClose}
         contentContainerClassName="gap-4 px-5 pb-6 pt-2"
         footer={<Button label="Done" onPress={onClose} />}>
-        <View className="flex-row gap-3 rounded-2xl bg-surface p-4">
-          <Icon icon={CircleCheck} color="accent" size={18} />
-          <Typography type="body-sm" className="flex-1">
+        <View className="flex-row gap-3 rounded-3xl bg-surface p-5">
+          <Icon icon={CircleCheck} color="link" size={22} />
+          <Typography type="body" className="flex-1">
             {saved.spec.outcome === 'ignore'
               ? `Messages like this from ${who} will be filed away instead of waiting for review.`
               : `Finly will read messages like this from ${who} this way from now on. Anything waiting in the inbox from them has been read again.`}
           </Typography>
         </View>
-        <Typography type="body-sm" color="muted">
+        <Typography type="body" color="muted">
           Help Finly read this for everyone. Send the format to the developer and it can be built into the next
           update.
         </Typography>
@@ -271,13 +280,13 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
         onClose={onClose}
         contentContainerClassName="gap-5 px-5 pb-6 pt-2"
         footer={<Button label="Next" isDisabled={text.length === 0} onPress={goToTagging} />}>
-        <Typography type="body-sm" color="muted">
+        <Typography type="body" color="muted">
           Show Finly how to read messages like this one. It will read every future message from the same sender the
           same way.
         </Typography>
 
         {sample === null ? (
-          <Input
+          <TextField
             placeholder="Paste a message from your bank, card or payment app"
             value={pasted}
             onChangeText={setPasted}
@@ -287,8 +296,8 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
             accessibilityLabel="Message"
           />
         ) : (
-          <View className="rounded-2xl bg-surface p-3">
-            <Typography type="body-sm" selectable>
+          <View className="rounded-3xl bg-surface p-5">
+            <Typography type="body" selectable>
               {sample.body}
             </Typography>
           </View>
@@ -296,13 +305,13 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
 
         {text.length > 0 &&
           (hasBinding(binding) ? (
-            <Typography type="body-xs" color="muted">
+            <Typography className="type-caption px-1 text-muted">
               {`From ${[binding.senderKey, binding.issuer, app?.name].filter((part): part is string => part != null).join(' · ')}`}
             </Typography>
           ) : (
-            <View className="flex-row gap-2 rounded-2xl bg-surface p-3">
-              <Icon icon={Info} color="warning" size={14} />
-              <Typography type="body-xs" color="muted" className="flex-1">
+            <View className="flex-row gap-3 rounded-3xl bg-surface p-4">
+              <Icon icon={Info} color="warning" size={20} />
+              <Typography className="type-caption flex-1 text-muted">
                 Finly can’t tell which bank or app sent this, so it couldn’t keep the format to them. Teach it from a
                 message Finly caught itself, or paste one that names the bank.
               </Typography>
@@ -310,9 +319,9 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
           ))}
 
         <View className="gap-2">
-          <SectionHeader label="What is this message?" />
-          <FilterChipBar options={OUTCOMES} selectedId={outcome} onSelect={setOutcome} />
-          <Typography type="body-xs" color="muted">
+          <Heading>What is this message?</Heading>
+          <ChipWrap options={OUTCOMES} selectedId={outcome} onSelect={setOutcome} />
+          <Typography className="type-caption px-1 text-muted">
             {outcome === 'transaction'
               ? 'Money you spent or received. It will wait in the inbox for you to confirm.'
               : outcome === 'transfer'
@@ -323,8 +332,8 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
 
         {outcome !== 'ignore' && (
           <View className="gap-2">
-            <SectionHeader label="Which way did the money go?" />
-            <FilterChipBar options={DIRECTIONS} selectedId={direction} onSelect={setDirection} />
+            <Heading>Which way did the money go?</Heading>
+            <Segmented options={DIRECTIONS} selectedId={direction} onSelect={setDirection} />
           </View>
         )}
       </FormScreen>
@@ -341,16 +350,17 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
       footer={
         <>
           {(create.errorMessage ?? blocker) !== null && (
-            <Typography type="body-xs" className={create.errorMessage !== null ? 'text-danger' : undefined} color={create.errorMessage !== null ? undefined : 'muted'}>
+            <Typography className={`type-caption ${create.errorMessage !== null ? 'text-danger' : 'text-muted'}`}>
               {create.errorMessage ?? blocker}
             </Typography>
           )}
           <View className="flex-row gap-3">
             <View className="flex-1">
-              <Button label="Back" tone="secondary" onPress={() => setStep('sample')} />
+              <Button className="flex-1" label="Back" tone="secondary" onPress={() => setStep('sample')} />
             </View>
             <View className="flex-1">
               <Button
+                className="flex-1"
                 label={create.isPending ? 'Saving…' : 'Save format'}
                 isDisabled={blocker !== null || create.isPending}
                 onPress={() => void saveOnce.submit()}
@@ -361,7 +371,7 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
       }>
       {outcome !== 'ignore' && (
         <View className="gap-3">
-          <Typography type="body-sm" color="muted">
+          <Typography type="body" color="muted">
             Finly has marked what it could find. Pick a part below, then tap it in the message to fix anything that’s
             wrong.
           </Typography>
@@ -372,7 +382,7 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
             labels={{ counterparty: direction === 'credit' ? 'Received from' : 'Paid to' }}
             done={done}
           />
-          <Typography type="body-xs" color="muted">
+          <Typography className="type-caption px-1 text-muted">
             {HINTS[activeField]}
           </Typography>
           <TokenTagger
@@ -384,25 +394,25 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
       )}
 
       <View className="gap-2">
-        <SectionHeader label="What Finly will read" />
-        <View className="gap-2 rounded-2xl bg-surface p-3">
+        <Heading>What Finly will read</Heading>
+        <View className="gap-2 rounded-3xl bg-surface p-4">
           {readsItself && taught !== null ? (
             outcome === 'ignore' ? (
-              <Typography type="body-xs" color="muted">
+              <Typography className="type-caption text-muted">
                 Filed away as not a payment.
               </Typography>
             ) : (
               <Reading detection={taught} />
             )
           ) : (
-            <Typography type="body-xs" color="muted">
+            <Typography className="type-caption text-muted">
               {blocker ?? 'Nothing yet.'}
             </Typography>
           )}
           {check.warnings.map((warning) => (
             <View key={warning} className="flex-row gap-2">
-              <Icon icon={Info} color="warning" size={14} />
-              <Typography type="body-xs" color="muted" className="flex-1">
+              <Icon icon={Info} color="warning" size={18} />
+              <Typography className="type-caption flex-1 text-muted">
                 {warning}
               </Typography>
             </View>
@@ -411,24 +421,24 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
       </View>
 
       <View className="gap-2">
-        <SectionHeader label="Other messages from this sender" />
+        <Heading>Other messages from this sender</Heading>
         {preview.length === 0 ? (
-          <Typography type="body-xs" color="muted">
+          <Typography className="type-caption px-1 text-muted">
             No other recent messages from this sender to try it on.
           </Typography>
         ) : (
           <View className="gap-2">
             {preview.map((row) => (
-              <View key={row.key} className="gap-1 rounded-2xl bg-surface p-3">
-                <Typography type="body-xs" color="muted" numberOfLines={2}>
+              <View key={row.key} className="gap-1 rounded-3xl bg-surface p-4">
+                <Typography className="type-caption text-muted" numberOfLines={2}>
                   {row.body}
                 </Typography>
                 {row.reading === null ? (
-                  <Typography type="body-xs" color="muted">
+                  <Typography className="type-caption text-muted">
                     Not this format — read as usual.
                   </Typography>
                 ) : outcome === 'ignore' ? (
-                  <Typography type="body-xs" className="text-success">
+                  <Typography className="type-caption text-link">
                     Would be filed away.
                   </Typography>
                 ) : (
@@ -441,8 +451,8 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
       </View>
 
       <View className="gap-2">
-        <SectionHeader label="Name" />
-        <Input placeholder={finalName} value={name} onChangeText={setName} accessibilityLabel="Format name" />
+        <Heading>Name</Heading>
+        <TextField placeholder={finalName} value={name} onChangeText={setName} accessibilityLabel="Format name" />
       </View>
     </FormScreen>
   );

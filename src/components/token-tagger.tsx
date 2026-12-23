@@ -8,19 +8,20 @@ import type { Tag, TemplateField, Token } from '@/domain/txn-detect';
  * sees every class. Colours are the chart tokens — the only palette meant for
  * telling several things apart — so nothing here is a literal.
  */
-const TAGGED: Record<TemplateField, string> = {
-  amount: 'rounded-lg border-2 border-accent bg-surface-secondary px-2 py-1 active:opacity-60',
-  counterparty: 'rounded-lg border-2 border-chart-2 bg-surface-secondary px-2 py-1 active:opacity-60',
-  reference: 'rounded-lg border-2 border-chart-3 bg-surface-secondary px-2 py-1 active:opacity-60',
-  tail: 'rounded-lg border-2 border-chart-4 bg-surface-secondary px-2 py-1 active:opacity-60',
-};
-const UNTAGGED = 'rounded-lg border-2 border-border bg-surface px-2 py-1 active:opacity-60';
-
 const DOT: Record<TemplateField, string> = {
-  amount: 'size-2.5 rounded-full bg-accent',
+  amount: 'size-2.5 rounded-full bg-link',
   counterparty: 'size-2.5 rounded-full bg-chart-2',
   reference: 'size-2.5 rounded-full bg-chart-3',
   tail: 'size-2.5 rounded-full bg-chart-4',
+};
+
+/* A bar under a tagged word rather than an outline: only inputs have borders,
+   and a filled word in four hues could not keep its text readable. */
+const BAR: Record<TemplateField, string> = {
+  amount: 'h-1 self-stretch rounded-full bg-link',
+  counterparty: 'h-1 self-stretch rounded-full bg-chart-2',
+  reference: 'h-1 self-stretch rounded-full bg-chart-3',
+  tail: 'h-1 self-stretch rounded-full bg-chart-4',
 };
 
 export const FIELD_WORDS: Record<TemplateField, string> = {
@@ -54,13 +55,9 @@ export function FieldPicker({ fields, active, onChange, labels = {}, done }: Fie
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={`Tag the ${labels[field] ?? FIELD_WORDS[field]}`}
             onPress={() => onChange(field)}
-            className={
-              isActive
-                ? 'flex-row items-center gap-2 rounded-full border border-accent bg-surface px-3 py-1.5 active:opacity-60'
-                : 'flex-row items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 active:opacity-60'
-            }>
+            className={`min-h-12 flex-row items-center gap-2 rounded-3xl px-4 active:opacity-60 ${isActive ? 'bg-surface-secondary' : 'bg-surface'}`}>
             <View className={DOT[field]} />
-            <Typography type="body-xs" color={isActive ? 'default' : 'muted'}>
+            <Typography type="body-sm" weight="semibold" color={isActive ? 'default' : 'muted'}>
               {label}
             </Typography>
           </Pressable>
@@ -77,7 +74,7 @@ export type TokenTaggerProps = {
 };
 
 /**
- * The message as tappable pieces, one row per line, each piece outlined in the
+ * The message as tappable pieces, one row per line, each piece underlined in the
  * colour of the field it is tagged as. Line breaks are rows, not pieces: a
  * person cannot tap a line break, and should not have to.
  */
@@ -91,7 +88,7 @@ export function TokenTagger({ tokens, tags, onTap }: TokenTaggerProps) {
   });
 
   return (
-    <View className="gap-2 rounded-2xl bg-surface p-3">
+    <View className="gap-1.5 rounded-3xl bg-surface p-3">
       {lines
         .filter((line) => line.length > 0)
         .map((line) => (
@@ -103,10 +100,10 @@ export function TokenTagger({ tokens, tags, onTap }: TokenTaggerProps) {
                   key={index}
                   accessibilityRole="button"
                   accessibilityLabel={field === null ? token.text : `${token.text}, tagged as ${FIELD_WORDS[field]}`}
-                  hitSlop={2}
                   onPress={() => onTap(index)}
-                  className={field === null ? UNTAGGED : TAGGED[field]}>
-                  <Typography type="body-sm">{token.text}</Typography>
+                  className={`min-h-12 min-w-12 items-center justify-center gap-0.5 rounded-xl px-2.5 py-1 active:opacity-60 ${field === null ? 'bg-background' : 'bg-surface-secondary'}`}>
+                  <Typography type="body">{token.text}</Typography>
+                  {field !== null && <View className={BAR[field]} />}
                 </Pressable>
               );
             })}

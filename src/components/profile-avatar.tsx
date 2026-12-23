@@ -14,8 +14,7 @@ export type ProfileAvatarProps = {
 
 /*
  * Spelled out per size rather than built from a template, so the CSS compiler
- * can see every utility this component can render — the same reason
- * FilterChipBar does it.
+ * can see every utility this component can render — the same reason.
  */
 const SIZES = {
   sm: { frame: 'size-12 rounded-full', text: 'body', icon: 22 },

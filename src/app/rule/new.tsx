@@ -4,7 +4,7 @@ import { Lightbulb, TriangleAlert } from '@/components/icons';
 import { View } from 'react-native';
 
 import { Icon } from '@/components/icon';
-import { RuleEditor, type RuleDraft } from '@/components/rule-editor';
+import { RuleEditor, type RuleDraft, type RuleNames } from '@/components/rule-editor';
 import { createRule } from '@/db/repositories/rules';
 import { useAction, useSubmitOnce } from '@/db/use-action';
 import { findRuleTemplate } from '@/domain/rule-templates';
@@ -28,8 +28,8 @@ export default function NewRuleScreen() {
   /* One press, one row. The write is synchronous, so by the time a second
      press lands the first has long finished and would simply create another. */
   const save = useAction(createRule);
-  const saveOnce = useSubmitOnce(async (draft: RuleDraft) => {
-    const outcome = await save.run(draftToInput(draft));
+  const saveOnce = useSubmitOnce(async (draft: RuleDraft, names: RuleNames) => {
+    const outcome = await save.run(draftToInput(draft, names));
     if (!outcome.ok) return false;
     router.back();
     return true;
@@ -44,40 +44,38 @@ export default function NewRuleScreen() {
       initial={initial}
       intro={
         template === null ? undefined : (
-          <View className="gap-3 rounded-3xl bg-surface p-4">
+          <View className="gap-3 rounded-3xl bg-surface p-5">
             <View className="flex-row items-start gap-3">
-              <Icon icon={Lightbulb} color="accent" size={16} />
+              <Icon icon={Lightbulb} color="link" size={20} />
               <View className="flex-1 gap-1">
-                <Typography type="body-sm" weight="semibold">
+                <Typography type="body" weight="semibold">
                   {`From the “${template.name}” template`}
                 </Typography>
-                <Typography type="body-xs" color="muted">
-                  {template.lesson}
-                </Typography>
-                <Typography type="body-xs" color="muted">
-                  Change anything below before you create it.
+                <Typography className="type-caption text-muted">{template.lesson}</Typography>
+                <Typography className="type-caption text-muted">
+                  Change anything below before you save it.
                 </Typography>
               </View>
             </View>
 
             {/* Renamed or archived since install. Not created or restored on
                 the user's behalf: that would write before they agreed, and undo
-                an archive they chose. The picker's New pill does it in a tap. */}
+                an archive they chose. The picker's New category does it in a tap. */}
             {initial?.categoryId === null && (
               <View className="flex-row items-start gap-3">
-                <Icon icon={TriangleAlert} color="warning" size={16} />
-                <Typography type="body-xs" color="muted" className="flex-1">
-                  {`Couldn’t find your “${template.categoryName}” category — pick one below, or add it with New.`}
+                <Icon icon={TriangleAlert} color="warning" size={20} />
+                <Typography className="type-caption flex-1 text-muted">
+                  {`Couldn’t find your “${template.categoryName}” category — pick one below, or add it with New category.`}
                 </Typography>
               </View>
             )}
           </View>
         )
       }
-      submitLabel="Create rule"
+      submitLabel="Save rule"
       isSubmitting={save.isPending}
       errorMessage={save.errorMessage}
-      onSubmit={(draft) => void saveOnce.submit(draft)}
+      onSubmit={(draft, names) => void saveOnce.submit(draft, names)}
       onClose={() => router.back()}
     />
   );

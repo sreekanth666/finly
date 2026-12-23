@@ -27,7 +27,7 @@ export function InboxEmpty({ isEnabled, isGranted, onSetUp }: InboxEmptyProps) {
             ? 'New payments show up here by themselves.'
             : isEnabled
               ? 'Finly can’t read new payment alerts until it has access. You can still paste a message.'
-              : 'Turn on transaction detection to have payments waiting here, or paste a payment message yourself.'
+              : 'Turn on payment detection to have payments waiting here, or paste a payment message yourself.'
         }>
         {!isOn && (
           <View className="pt-3">
