@@ -1,46 +1,38 @@
 import { Typography } from 'heroui-native';
-import { Receipt, Undo2, X } from '@/components/icons';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
-import { EmptyState } from '@/components/empty-state';
+import { Amount } from '@/components/amount';
 import { ErrorState } from '@/components/error-state';
 import { HomeHeader } from '@/components/home-header';
-import { InlineError } from '@/components/inline-error';
+import { HomeHero } from '@/components/home-hero';
+import { HomeLatest } from '@/components/home-latest';
 import { Icon } from '@/components/icon';
-import { SafeAreaView } from '@/components/safe-area-view';
+import { IconButton } from '@/components/icon-button';
+import { Undo2, X } from '@/components/icons';
+import { InlineError } from '@/components/inline-error';
 import { ReviewBanner } from '@/components/review-banner';
-import { CardUtilisationList } from '@/components/card-utilisation-list';
-import { SpendOverviewCard } from '@/components/spend-overview-card';
-import { TransactionRow } from '@/components/transaction-row';
+import { SafeAreaView } from '@/components/safe-area-view';
+import { speakMinor } from '@/domain/money';
 import {
   currentPeriod,
-  daysRemainingIn,
   formatPeriodLong,
+  formatPeriodMonth,
   parsePeriod,
   type PeriodKey,
 } from '@/domain/period';
-import type { BudgetScope } from '@/domain/spend';
 import {
   dismissCarryOverNotice,
   useBudgetHistory,
+  useBudgetSummary,
   useCarryOverNotice,
-  useOffBudgetSpend,
-  useSpendCurve,
 } from '@/features/budget/hooks';
-import { useCardStandings } from '@/features/accounts/hooks';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
 const RECENT_COUNT = 3;
 
-/** Spelled out per position so the compiler sees both. */
-const RECENT_ROWS = {
-  first: '',
-  rest: 'border-t border-border',
-} as const;
-
-export default function BalanceScreen() {
+export default function HomeScreen() {
   /* One push per press: the row stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
 
@@ -53,18 +45,13 @@ export default function BalanceScreen() {
 
   const periods = history.data ?? [];
   const index = Math.max(0, periods.length - 1 - monthsBack);
-  const period = periods[index];
-  const periodKey = period?.period ?? currentPeriod();
+  const periodKey = periods[index]?.period ?? currentPeriod();
 
-  const offBudget = useOffBudgetSpend(periodKey);
-  const curve = useSpendCurve(periodKey);
-
-  const cards = useCardStandings();
+  const summary = useBudgetSummary(periodKey);
   const recent = useExpenseFeed({ period: periodKey }, RECENT_COUNT);
-  const recentRows = useMemo(
-    () => (recent.data?.groups ?? []).flatMap((group) => group.items).slice(0, RECENT_COUNT),
-    [recent.data],
-  );
+  const recentRows = (recent.data?.groups ?? [])
+    .flatMap((group) => group.items)
+    .slice(0, RECENT_COUNT);
 
   if (history.error !== null) {
     return (
@@ -74,12 +61,11 @@ export default function BalanceScreen() {
     );
   }
 
-  if (period === undefined) return null;
+  if (history.data === undefined) return null;
 
-  const daysLeft = daysRemainingIn(period.period);
-  const isCurrent = period.period === currentPeriod();
-  const { year } = parsePeriod(period.period);
-
+  const isCurrent = periodKey === currentPeriod();
+  const isThisYear = parsePeriod(periodKey).year === parsePeriod(currentPeriod()).year;
+  const month = isThisYear ? formatPeriodMonth(periodKey) : formatPeriodLong(periodKey);
   const changedPeriods = notice.data?.periods ?? [];
 
   const selectPeriod = (key: PeriodKey) => {
@@ -87,117 +73,86 @@ export default function BalanceScreen() {
     if (position >= 0) setMonthsBack(periods.length - 1 - position);
   };
 
-  /* The feed opens on the same month and the same side as the figure that was
-     tapped, so the list adds up to the number that led there. The tab is already
-     mounted, so `at` is what tells it this is a new request rather than the
-     params it has already applied. */
-  const openFeed = (scope: BudgetScope) =>
-    navigate({
-      pathname: '/transactions',
-      params: { scope, period: periodKey, at: String(Date.now()) },
-    });
+  /* Those tabs are already mounted, so `at` is what tells them this is a new
+     request rather than params they have already applied. */
+  const openForMonth = (pathname: '/insights' | '/transactions') =>
+    navigate({ pathname, params: { period: periodKey, at: String(Date.now()) } });
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
-        contentContainerClassName="gap-5 px-4 pt-2 pb-6"
+        contentContainerClassName="gap-3 px-5 pb-6"
         showsVerticalScrollIndicator={false}>
         <HomeHeader
-          period={period.period}
+          period={periodKey}
           periods={periods}
-          isThisYear={year === parsePeriod(currentPeriod()).year}
+          isThisYear={isThisYear}
           onSelectPeriod={selectPeriod}
         />
-
-        <ReviewBanner />
 
         {/* §4.3 and §10: a past total may change after the fact, and the user is
             told when it does rather than finding out by noticing. */}
         {changedPeriods.length > 0 && (
-          <View className="flex-row items-center gap-2 rounded-2xl bg-surface px-4 py-3">
-            <Icon icon={Undo2} color="accent" size={14} />
-            <Typography type="body-xs" color="muted" className="flex-1">
+          <View className="flex-row items-center gap-3 rounded-3xl bg-surface py-1 pr-1 pl-5">
+            <Icon icon={Undo2} color="link" size={20} />
+            <Typography className="type-caption flex-1 py-2 text-muted">
               {`${changedPeriods.map(formatPeriodLong).join(', ')} changed — a settlement moved what an earlier month cost.`}
             </Typography>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Dismiss"
-              hitSlop={8}
+            <IconButton
+              icon={X}
+              label="Dismiss"
+              color="muted"
+              size={20}
               onPress={() => {
                 dismissCarryOverNotice();
                 notice.refetch();
-              }}>
-              <Icon icon={X} color="muted" size={14} />
-            </Pressable>
+              }}
+            />
           </View>
         )}
 
-        <SpendOverviewCard
-          period={period}
-          offBudgetMinor={offBudget.error === null ? (offBudget.data ?? null) : null}
-          curve={curve.error === null ? curve.data : null}
-          isCurrent={isCurrent}
-          daysLeft={daysLeft}
-          onPressScope={openFeed}
-        />
-
-        <View className="gap-2">
-          <View className="flex-row items-center justify-between">
-            <Typography type="body-sm" weight="semibold">
-              Recent transactions
-            </Typography>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => navigate('/transactions')}
-              className="active:opacity-60">
-              <Typography type="body-xs" className="text-link">
-                See all
-              </Typography>
-            </Pressable>
-          </View>
-
-          {recent.error !== null ? (
-            <InlineError message="Recent expenses couldn't be loaded." onRetry={recent.refetch} />
-          ) : recentRows.length === 0 ? (
-            <EmptyState
-              icon={Receipt}
-              title="Nothing this month"
-              description="Add an expense, or bring your history across from a spreadsheet in Settings."
-            />
-          ) : (
-            <View className="overflow-hidden rounded-2xl bg-surface">
-              {recentRows.map((expense, position) => (
-                <View key={expense.id} className={position === 0 ? RECENT_ROWS.first : RECENT_ROWS.rest}>
-                  <TransactionRow expense={expense} onPress={() => navigate(`/expense/${expense.id}`)} />
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-
-        {/* §7.1: cycle spend, utilisation and days to statement per card.
-            Utilisation is a billing-cycle figure, not a monthly one, so it does
-            not follow the month on screen above. */}
-        {cards.error !== null ? (
-          <View className="gap-2">
-            <Typography type="body-sm" weight="semibold">
-              Cards
-            </Typography>
-            <InlineError message="Your cards couldn't be loaded." onRetry={cards.refetch} />
-          </View>
+        {summary.error !== null ? (
+          <InlineError message="Your budget couldn't be loaded." onRetry={summary.refetch} />
         ) : (
-          (cards.data ?? []).length > 0 && (
-            <View className="gap-2">
-              <Typography type="body-sm" weight="semibold">
-                Cards
-              </Typography>
-              <CardUtilisationList
-                cards={cards.data ?? []}
-                onPressCard={(id) => navigate(`/card/${id}`)}
-              />
-            </View>
+          summary.data !== undefined && (
+            <HomeHero summary={summary.data} onPress={() => navigate('/settings/budget')} />
           )
         )}
+
+        <ReviewBanner />
+
+        {/* Budget and off-budget together (D3). Left out, not shown short, when
+            the read fails: the card above already says so. */}
+        {summary.error === null && summary.data !== undefined && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Everything in ${month}, ${speakMinor(summary.data.totalSpentMinor)}`}
+            accessibilityHint="Opens Insights"
+            onPress={() => openForMonth('/insights')}
+            className="min-h-14 flex-row items-center justify-between gap-3 rounded-3xl bg-surface px-5 py-2 active:opacity-60">
+            <Typography type="body" className="shrink">
+              {`Everything in ${month}`}
+            </Typography>
+            <Amount
+              value={summary.data.totalSpentMinor}
+              className="type-amount text-foreground"
+              showFraction={false}
+            />
+          </Pressable>
+        )}
+
+        <HomeLatest
+          expenses={recentRows}
+          error={recent.error}
+          onRetry={recent.refetch}
+          emptyText={
+            isCurrent
+              ? 'Nothing this month. Add an expense, or bring your history across from a spreadsheet in Settings.'
+              : `Nothing in ${month}.`
+          }
+          onSeeAll={() => (isCurrent ? navigate('/transactions') : openForMonth('/transactions'))}
+          onPressExpense={(id) => navigate(`/expense/${id}`)}
+        />
       </ScrollView>
     </SafeAreaView>
   );
