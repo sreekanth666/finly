@@ -143,6 +143,18 @@ export function updateAccount(id: string, input: AccountInput, database: DbLike 
     .run();
 }
 
+/** Only the name, so an older row with an incomplete last4 can still be renamed. */
+export function renameAccount(id: string, name: string, database: DbLike = db): void {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) throw new ValidationError('name', 'An account needs a name.');
+
+  database
+    .update(accounts)
+    .set({ name: trimmed, updatedAt: Date.now() })
+    .where(eq(accounts.id, id))
+    .run();
+}
+
 export function setAccountArchived(id: string, isArchived: boolean, database: DbLike = db): void {
   database
     .update(accounts)
