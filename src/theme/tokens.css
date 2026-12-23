@@ -112,9 +112,6 @@
     --expense: #10211a;
 
     /* Removed with the old home card. White text sits on all three. */
-    --health-good: #0c3b2a;
-    --health-watch: #4d3500;
-    --health-over: #a3231b;
 
     /*
      * Categorical series, assigned by entity and never by rank. Deliberately not
@@ -210,9 +207,6 @@
     --income: #7bd9ac;
     --expense: #eaf2ed;
 
-    --health-good: #12412f;
-    --health-watch: #4d3500;
-    --health-over: #a3231b;
 
     /* Green and violet are lifted to hold 3:1 on the dark card. */
     --chart-1: #3a8a1c;
@@ -253,9 +247,6 @@
   --color-iris-hover: color-mix(in oklab, var(--iris) 90%, var(--iris-foreground) 10%);
   --color-income: var(--income);
   --color-expense: var(--expense);
-  --color-health-good: var(--health-good);
-  --color-health-watch: var(--health-watch);
-  --color-health-over: var(--health-over);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

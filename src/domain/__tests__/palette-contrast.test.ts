@@ -95,8 +95,6 @@ const PAIRS: Pair[] = [
   ),
   /* Past-month bars on a card. */
   ['bar-past', 'surface', LARGE],
-  /* The home card until it is rebuilt. */
-  ...on(['health-good', 'health-watch', 'health-over'], ['accent-foreground'], TEXT),
   ...on(['surface'], ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'], LARGE),
 ];
 

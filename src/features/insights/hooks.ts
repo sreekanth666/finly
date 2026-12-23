@@ -11,29 +11,16 @@ import {
 import {
   earliestActivityPeriod,
   listSpendRows,
-  offBudgetSpend,
-  spentByPeriod,
   type SpendRow,
 } from '@/db/repositories/expenses';
-import {
-  categorySpendByScope,
-  spendByCategory,
-  spendTrend,
-  topItems,
-  totalSpend,
-  type CategorySpend,
-  type TopItem,
-  type TrendMonth,
-} from '@/db/repositories/insights';
+import { categorySpendByScope } from '@/db/repositories/insights';
 import { usualMonthlySpend } from '@/domain/budget-days';
 import { categoryChanges, type CategoryChange } from '@/domain/category-changes';
 import { addMinor, sumMinor, ZERO_MINOR, type Minor } from '@/domain/money';
 import { monthEndPace } from '@/domain/month-pace';
 import {
   addPeriods,
-  comparePeriods,
   currentPeriod,
-  periodsBetween,
   previousPeriod,
   type PeriodKey,
 } from '@/domain/period';
@@ -62,46 +49,8 @@ const INSIGHT_TABLES: readonly TableName[] = [
   'settings',
 ];
 
-/** How many months the trend chart looks back over, including the one shown. */
-const TREND_MONTHS = 6;
-const TOP_ITEM_COUNT = 5;
-
-export type InsightsView = {
-  period: PeriodKey;
-  totalSpentMinor: Minor;
-  /** Spending deliberately outside the cap (D3), shown separately rather than
-      folded into the total — see the note in repositories/insights.ts. */
-  offBudgetMinor: Minor;
-  /** The budget the trend chart draws its reference line at. */
-  budgetMinor: Minor;
-  byCategory: CategorySpend[];
-  trend: TrendMonth[];
-  topItems: TopItem[];
-  /** The oldest month with anything in it, so the switcher knows where to stop. */
-  earliestPeriod: PeriodKey | null;
-};
-
-export function useInsights(period: PeriodKey) {
-  return useDbQuery<InsightsView>(`insights:${period}`, INSIGHT_TABLES, (database) => {
-    const from = addPeriods(period, -(TREND_MONTHS - 1));
-    const months = periodsBetween(from, period);
-    const spent = spentByPeriod(from, period, database);
-
-    return {
-      period,
-      totalSpentMinor: totalSpend(period, database),
-      offBudgetMinor: offBudgetSpend(period, database),
-      budgetMinor: getBudget(period, database)?.amountMinor ?? defaultMonthlyBudget(database),
-      byCategory: spendByCategory(period, database),
-      trend: spendTrend(months, spent),
-      topItems: topItems(period, TOP_ITEM_COUNT, database),
-      earliestPeriod: earliestActivityPeriod(database),
-    };
-  });
-}
-
 /* -------------------------------------------------------------------------- */
-/* The redesigned tab: what shows first, and what can wait for the first paint */
+/* What shows first, and what can wait for the first paint                     */
 /* -------------------------------------------------------------------------- */
 
 export type CategoryTotalRow = {
@@ -271,7 +220,3 @@ export function useInsightsMore(period: PeriodKey, enabled = true) {
     },
   );
 }
-
-/** Whether there is any month older than this one to switch back to. */
-export const hasEarlier = (view: InsightsView | undefined): boolean =>
-  view?.earliestPeriod != null && comparePeriods(view.earliestPeriod, view.period) < 0;

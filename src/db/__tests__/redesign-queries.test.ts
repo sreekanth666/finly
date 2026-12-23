@@ -37,8 +37,6 @@ jest.mock('@/db/live', () => ({
   withSuppressedInvalidation: async (task: () => unknown) => task(),
 }));
 jest.mock('@/db/use-action', () => ({ useAction: (run: unknown) => ({ run }) }));
-/* The chart palette reaches the styling engine, which has no place here. */
-jest.mock('@/theme/chart', () => ({ CHART_TONES: [], toChartTone: (tone: string) => tone }));
 jest.mock('@/features/capture/ingest', () => ({}));
 jest.mock('@/features/capture/presentation', () => ({}));
 jest.mock('expo-crypto', () => ({

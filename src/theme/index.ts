@@ -41,9 +41,6 @@ export type AppThemeColor =
   | 'iris-hover'
   | 'income'
   | 'expense'
-  | 'health-good'
-  | 'health-watch'
-  | 'health-over'
   /** Categorical chart series — see tokens.css. */
   | 'chart-1'
   | 'chart-2'

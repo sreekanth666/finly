@@ -21,8 +21,6 @@
   --font-semibold: 'AnekLatin-SemiBold';
   --font-bold: 'AnekLatin-Bold';
 
-  /* The onboarding headline. */
-  --font-display: 'AnekLatin-Bold';
   /* Big money figures (width 88). */
   --font-figure: 'AnekLatinFigure-Bold';
   /* Tab titles (width 92). */
@@ -265,22 +263,4 @@
   font-size: 1rem;
   line-height: 1.375rem;
   font-variant-numeric: tabular-nums;
-}
-
-/* Brand type — used by the wordmark and the onboarding headline. */
-
-.type-wordmark {
-  font-family: var(--font-normal);
-  font-size: 1rem;
-  line-height: 1.5rem;
-  letter-spacing: 0.35em;
-  text-transform: uppercase;
-}
-
-.type-display {
-  font-family: var(--font-display);
-  font-size: 2.5rem;
-  line-height: 2.375rem;
-  letter-spacing: -0.01em;
-  text-transform: uppercase;
 }
