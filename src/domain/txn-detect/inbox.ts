@@ -164,7 +164,7 @@ export function batchPrompt(action: BatchAction, count: number, skipped = 0): Ba
     const stays =
       skipped === 0
         ? 'Each is added as read, with its suggested category and account.'
-        : `${plural(skipped, 'other needs', 'others need')} a look and will stay in Review.`;
+        : `${plural(skipped, 'other needs', 'others need')} a look and will stay here.`;
     return {
       title: `Add ${plural(count, 'payment', 'payments')}?`,
       message: stays,
@@ -175,9 +175,9 @@ export function batchPrompt(action: BatchAction, count: number, skipped = 0): Ba
   return {
     title:
       action === 'discard_filtered'
-        ? `Discard ${plural(count, 'filtered item', 'filtered items')}?`
+        ? `Discard ${plural(count, 'ignored message', 'ignored messages')}?`
         : `Discard ${plural(count, 'item', 'items')}?`,
-    message: 'They leave Review without touching the budget. You can undo right after.',
+    message: 'They leave the list without touching the budget. You can undo right after.',
     confirmLabel: 'Discard',
     destructive: true,
   };

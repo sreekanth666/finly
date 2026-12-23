@@ -1,16 +1,16 @@
 import { router } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { ArrowDownLeft, Check, X } from '@/components/icons';
+import { Check } from '@/components/icons';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Amount } from './amount';
 import { Button } from './button';
 import { FormScreen } from './form-screen';
+import { GroupCard } from './group-card';
 import { Icon } from './icon';
+import { InboxSource } from './inbox-source';
 import { MisreadActions } from './misread-actions';
-import { SectionHeader } from './section-header';
-import { SourceMessage } from './source-message';
 
 import type { CandidateDetail } from '@/db/repositories/captures';
 import type { ExpenseListItem } from '@/db/repositories/expenses';
@@ -59,115 +59,109 @@ export function MoneyInReview({ candidate, expenses }: MoneyInReviewProps) {
   return (
     <FormScreen
       title="Money in"
-      closeIcon={X}
-      closeLabel="Close"
       onClose={() => router.back()}
-      contentContainerClassName="gap-5 px-5 pb-6"
-      above={
-        <View className="items-center gap-1 px-5 py-6">
-          <Typography type="body-xs" color="muted">
-            {candidate.kind === 'refund' ? 'Refund' : 'Received'}
-          </Typography>
-          {candidate.amountMinor === null ? (
-            <Typography type="body" color="muted">
-              No amount could be read
-            </Typography>
-          ) : (
-            <Amount value={candidate.amountMinor} sign="always" className="type-metric text-income" />
-          )}
-          <Typography type="body-sm" color="muted">
-            {`${candidate.item} · ${formatDayLabel(candidate.occurredAt)}`}
-          </Typography>
-        </View>
-      }
+      contentContainerClassName="gap-3.5 px-5 pt-3 pb-6"
       footer={
         <>
           {errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {errorMessage}
             </Typography>
           )}
-          <View className="flex-row gap-3">
-            <View className="flex-1">
-              <Button
-                label="Dismiss"
-                tone="secondary"
-                isDisabled={resolve.isPending}
-                onPress={() => void leaveAs('dismissed')}
-              />
-            </View>
-            <View className="flex-1">
-              <Button
-                label={settle.isPending ? 'Saving…' : 'Record as money back'}
-                isDisabled={chosenId === null || candidate.amountMinor === null || settle.isPending}
-                onPress={() => void settleOn()}
-              />
-            </View>
-          </View>
+          <Button
+            label={settle.isPending ? 'Saving…' : 'Record as money back'}
+            isDisabled={chosenId === null || candidate.amountMinor === null || settle.isPending}
+            onPress={() => void settleOn()}
+          />
         </>
       }>
-      <Typography type="body-xs" color="muted">
+      <InboxSource candidate={candidate} />
+
+      <View className="items-center">
+        {candidate.amountMinor === null ? (
+          <Typography type="body" color="muted">
+            No amount could be read
+          </Typography>
+        ) : (
+          <Amount
+            value={candidate.amountMinor}
+            sign="always"
+            showFraction="auto"
+            fit
+            className="type-figure text-income"
+            fractionClassName="type-title"
+          />
+        )}
+        <Typography className="type-body-sm text-center text-muted" numberOfLines={2}>
+          {`${candidate.kind === 'refund' ? 'Refund' : 'Received'} · ${candidate.item} · ${formatDayLabel(candidate.occurredAt)}`}
+        </Typography>
+      </View>
+
+      <Typography className="type-caption px-1 text-muted">
         Finly tracks spending, not income. If this money paid you back for something, pick the expense and it will
         count for less. Otherwise, dismiss it.
       </Typography>
 
       {suggested !== undefined && (
-        <Typography type="body-xs" color="muted">
+        <Typography className="type-caption px-1 text-muted">
           {`This reverses “${suggested.item}”, which was read from an earlier alert.`}
         </Typography>
       )}
 
-      <View className="gap-2">
-        <SectionHeader label="Money back against" />
-        {ordered.length === 0 ? (
-          <Typography type="body-xs" color="muted">
-            No recent expenses with anything left to settle.
-          </Typography>
-        ) : (
-          <View className="rounded-3xl bg-surface p-1">
-            {ordered.slice(0, 12).map((expense) => {
-              const isChosen = expense.id === chosenId;
-              return (
-                <Pressable
-                  key={expense.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isChosen }}
-                  accessibilityLabel={`${expense.item}, ${formatMinor(expense.effectiveMinor)} outstanding`}
-                  onPress={() => setChosenId(expense.id)}
-                  className="flex-row items-center gap-3 rounded-2xl px-3 py-2.5 active:opacity-60">
-                  <View className="size-8 items-center justify-center rounded-lg bg-surface-secondary">
-                    <Icon icon={isChosen ? Check : ArrowDownLeft} color={isChosen ? 'accent' : 'muted'} size={16} />
-                  </View>
-                  <View className="flex-1">
-                    <Typography type="body-sm" weight={isChosen ? 'semibold' : 'normal'} truncate>
-                      {expense.item}
-                    </Typography>
-                    <Typography type="body-xs" color="muted">
-                      {formatDayLabel(expense.occurredAt)}
-                    </Typography>
-                  </View>
-                  <Amount
-                    value={expense.effectiveMinor}
-                    className="type-amount-sm text-foreground"
-                    fractionClassName="type-amount-sm"
-                  />
-                </Pressable>
-              );
-            })}
-          </View>
-        )}
-      </View>
+      {ordered.length === 0 ? (
+        <View className="gap-1 rounded-3xl bg-surface px-5 py-4">
+          <Typography className="type-heading">Money back against</Typography>
+          <Typography className="type-body-sm text-muted">No recent expenses with anything left to settle.</Typography>
+        </View>
+      ) : (
+        <GroupCard heading="Money back against">
+          {ordered.slice(0, 12).map((expense) => {
+            const isChosen = expense.id === chosenId;
+            return (
+              <Pressable
+                key={expense.id}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: isChosen }}
+                accessibilityLabel={`${expense.item}, ${formatMinor(expense.effectiveMinor)} outstanding`}
+                onPress={() => setChosenId(expense.id)}
+                className="min-h-16 flex-row items-center gap-3 py-2 active:opacity-60">
+                <View className="flex-1">
+                  <Typography type="body" weight={isChosen ? 'semibold' : 'normal'} numberOfLines={1}>
+                    {expense.item}
+                  </Typography>
+                  <Typography className="type-caption text-muted">{formatDayLabel(expense.occurredAt)}</Typography>
+                </View>
+                <Amount value={expense.effectiveMinor} showFraction="auto" />
+                {/* Reserved on every row so the amounts keep one edge. */}
+                <View className="w-6">{isChosen && <Icon icon={Check} color="link" size={24} />}</View>
+              </Pressable>
+            );
+          })}
+        </GroupCard>
+      )}
 
-      <SourceMessage text={candidate.sourceText} initiallyOpen />
       <MisreadActions candidate={candidate} />
 
-      <Button
-        label="Not money received"
-        tone="secondary"
-        size="sm"
-        isDisabled={resolve.isPending}
-        onPress={() => void leaveAs('not_transaction')}
-      />
+      <View className="pt-1.5">
+        <View className="flex-row gap-2.5">
+          <Button
+            label="Not money received"
+            description="Finly misread it"
+            tone="secondary"
+            className="flex-1"
+            isDisabled={resolve.isPending}
+            onPress={() => void leaveAs('not_transaction')}
+          />
+          <Button
+            label="Dismiss"
+            description="Clear only this one"
+            tone="secondary"
+            className="flex-1"
+            isDisabled={resolve.isPending}
+            onPress={() => void leaveAs('dismissed')}
+          />
+        </View>
+      </View>
     </FormScreen>
   );
 }

@@ -1,17 +1,16 @@
 import { router } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { X } from '@/components/icons';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AccountSheet } from './account-sheet';
 import { Amount } from './amount';
 import { AmountInput } from './amount-input';
 import { Button } from './button';
-import { FilterChipBar } from './filter-chip-bar';
 import { FormScreen } from './form-screen';
+import { InboxSource } from './inbox-source';
 import { MisreadActions } from './misread-actions';
-import { SectionHeader } from './section-header';
-import { SourceMessage } from './source-message';
+import { PickerRow } from './settings-row';
 
 import type { CandidateDetail } from '@/db/repositories/captures';
 import type { AccountRow } from '@/db/schema';
@@ -61,11 +60,12 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
       : null,
   );
   const [entry, setEntry] = useState(EMPTY_ENTRY);
+  const [picking, setPicking] = useState<'card' | 'from' | null>(null);
 
   const amountMinor = candidate.amountMinor ?? entryToMinor(entry);
   const fromOptions = accounts
     .filter((account) => !account.isArchived && account.id !== cardId)
-    .map(({ id, name }) => ({ id, label: name }));
+    .map(({ id, name, last4 }) => ({ id, name, detail: last4 ? `••${last4}` : undefined }));
 
   const recordIt = async () => {
     if (cardId === null || amountMinor <= 0) return;
@@ -84,55 +84,48 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
 
   const errorMessage = record.errorMessage ?? resolve.errorMessage;
 
+  const cardName = cards.find((card) => card.id === cardId)?.name;
+  const fromName = fromOptions.find((option) => option.id === fromAccountId)?.name;
+
   return (
     <FormScreen
       title="Card payment"
-      closeIcon={X}
-      closeLabel="Close"
       onClose={() => router.back()}
-      contentContainerClassName="gap-5 px-5 pb-6"
-      above={
-        <View className="items-center gap-1 px-5 py-6">
-          <Typography type="body-xs" color="muted">
-            Paid toward a card
-          </Typography>
-          {candidate.amountMinor === null ? (
-            <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount paid" />
-          ) : (
-            <Amount value={candidate.amountMinor} className="type-metric text-foreground" />
-          )}
-          <Typography type="body-sm" color="muted">
-            {`${candidate.item} · ${formatDayLabel(candidate.occurredAt)}`}
-          </Typography>
-        </View>
-      }
+      contentContainerClassName="gap-3.5 px-5 pt-3 pb-6"
       footer={
         <>
           {errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {errorMessage}
             </Typography>
           )}
-          <View className="flex-row gap-3">
-            <View className="flex-1">
-              <Button
-                label="Dismiss"
-                tone="secondary"
-                isDisabled={resolve.isPending}
-                onPress={() => void dismiss()}
-              />
-            </View>
-            <View className="flex-1">
-              <Button
-                label={record.isPending ? 'Saving…' : 'Record payment'}
-                isDisabled={cardId === null || amountMinor <= 0 || record.isPending}
-                onPress={() => void recordIt()}
-              />
-            </View>
-          </View>
+          <Button
+            label={record.isPending ? 'Saving…' : 'Record payment'}
+            isDisabled={cardId === null || amountMinor <= 0 || record.isPending}
+            onPress={() => void recordIt()}
+          />
         </>
       }>
-      <Typography type="body-xs" color="muted">
+      <InboxSource candidate={candidate} />
+
+      <View className="items-center">
+        {candidate.amountMinor === null ? (
+          <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount paid" />
+        ) : (
+          <Amount
+            value={candidate.amountMinor}
+            showFraction="auto"
+            fit
+            className="type-figure text-foreground"
+            fractionClassName="type-title"
+          />
+        )}
+        <Typography className="type-body-sm text-center text-muted" numberOfLines={2}>
+          {`Paid toward a card · ${candidate.item} · ${formatDayLabel(candidate.occurredAt)}`}
+        </Typography>
+      </View>
+
+      <Typography className="type-caption px-1 text-muted">
         This looks like paying a credit card bill. Recording it lowers what the card owes. It is not
         counted as spending — the card’s purchases already were. If a matching payment is already
         recorded, this alert is linked to it instead of counted twice.
@@ -140,7 +133,7 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
 
       {cards.length === 0 ? (
         <View className="gap-3 rounded-3xl bg-surface p-4">
-          <Typography type="body-xs" color="muted">
+          <Typography className="type-body-sm text-muted">
             There is no credit card in Finly to record this against yet.
           </Typography>
           <Button
@@ -151,39 +144,56 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
           />
         </View>
       ) : (
-        <View className="gap-2">
-          <SectionHeader label="Card paid" />
-          <View className="-mx-5">
-            <FilterChipBar
-              options={cards.map(({ id, name }) => ({ id, label: name }))}
-              selectedId={cardId}
-              onSelect={setCardId}
-            />
-          </View>
-        </View>
+        <PickerRow label="Card paid" value={cardName ?? 'Choose a card'} onPress={() => setPicking('card')} />
       )}
 
       {fromOptions.length > 0 && (
-        <View className="gap-2">
-          <SectionHeader label="Paid from" />
-          <View className="-mx-5">
-            <FilterChipBar
-              options={fromOptions}
-              selectedId={fromAccountId}
-              onSelect={(id) => setFromAccountId(fromAccountId === id ? null : id)}
-            />
-          </View>
-        </View>
+        <PickerRow label="Paid from" value={fromName ?? 'Not set'} onPress={() => setPicking('from')} />
       )}
 
-      <SourceMessage text={candidate.sourceText} initiallyOpen />
       <MisreadActions candidate={candidate} />
 
-      {/* Only money going out could have been spending. A card issuer's
-          "payment received" is money in, and has no expense form to fall back to. */}
-      {candidate.direction !== 'credit' && (
-        <Button label="Add as an expense instead" tone="secondary" size="sm" onPress={onAddAsExpense} />
-      )}
+      <View className="pt-1.5">
+        <View className="flex-row gap-2.5">
+          {/* Only money going out could have been spending. A card issuer's
+              "payment received" is money in, and has no expense form to fall back to. */}
+          {candidate.direction !== 'credit' && (
+            <Button
+              label="Add as expense"
+              description="It was spending"
+              accessibilityLabel="Add as an expense instead"
+              tone="secondary"
+              className="flex-1"
+              onPress={onAddAsExpense}
+            />
+          )}
+          <Button
+            label="Dismiss"
+            description="Clear only this one"
+            tone="secondary"
+            className="flex-1"
+            isDisabled={resolve.isPending}
+            onPress={() => void dismiss()}
+          />
+        </View>
+      </View>
+
+      <AccountSheet
+        isOpen={picking === 'card'}
+        onOpenChange={(isOpen) => !isOpen && setPicking(null)}
+        title="Card paid"
+        accounts={cards.map(({ id, name, last4 }) => ({ id, name, detail: last4 ? `••${last4}` : undefined }))}
+        selectedId={cardId}
+        onSelect={setCardId}
+      />
+      <AccountSheet
+        isOpen={picking === 'from'}
+        onOpenChange={(isOpen) => !isOpen && setPicking(null)}
+        accounts={fromOptions}
+        selectedId={fromAccountId}
+        /* Choosing the chosen one again clears it: the account is optional. */
+        onSelect={(id) => setFromAccountId(fromAccountId === id ? null : id)}
+      />
     </FormScreen>
   );
 }

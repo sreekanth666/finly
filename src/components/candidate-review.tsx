@@ -7,17 +7,17 @@ import { View } from 'react-native';
 import { Button } from './button';
 import { ExpenseForm, type ExpenseDraft } from './expense-form';
 import { Icon } from './icon';
+import { InboxSource } from './inbox-source';
 import { MisreadActions } from './misread-actions';
-import { SourceMessage } from './source-message';
 import { ToggleRow } from './toggle';
 
 import type { CandidateDetail } from '@/db/repositories/captures';
 import type { AccountRow, CategoryRow } from '@/db/schema';
 import { useSubmitOnce } from '@/db/use-action';
 import { formatMinor, getActiveCurrency, minorToEntry } from '@/domain/money';
-import { formatClock, formatDayLabel } from '@/domain/period';
+import { formatDayLabel } from '@/domain/period';
 import type { Rule } from '@/domain/rules';
-import { doubtSentence, labelOf, messageSpans, sourceAppName } from '@/domain/txn-detect';
+import { doubtSentence, labelOf, sourceAppName } from '@/domain/txn-detect';
 import {
   useConfirmCandidate,
   useLinkCandidate,
@@ -42,13 +42,6 @@ export type ReviewOutcome = {
   title: string;
   text: string;
 };
-
-/** "Finly read this SMS", in the words for where the message came from. */
-function readTitle(source: string, packageName: string | null): string {
-  const app = sourceAppName(source, packageName);
-  if (source === 'paste' || source === 'share') return `Finly read this ${app.toLowerCase()} message`;
-  return app === 'SMS' ? 'Finly read this SMS' : `Finly read this ${app} notification`;
-}
 
 /**
  * Confirming a detected payment (D17): the ordinary expense form, prefilled
@@ -138,18 +131,9 @@ export function CandidateReview({
   const errorMessage =
     confirm.errorMessage ?? link.errorMessage ?? resolve.errorMessage ?? separate.errorMessage;
 
-  /* Offsets must be into the string that is shown, which is the trimmed body. */
-  const spans = messageSpans(candidate.body.trim(), candidate);
-
   const notice = (
     <>
-      <SourceMessage
-        text={candidate.sourceText}
-        title={readTitle(candidate.source, candidate.packageName)}
-        date={`${formatDayLabel(candidate.receivedAt)}, ${formatClock(candidate.receivedAt)}`}
-        from={candidate.sender ?? candidate.title}
-        spans={spans}
-      />
+      <InboxSource candidate={candidate} />
 
       {notes.length > 0 && (
         <View className="gap-2 rounded-3xl bg-surface px-[18px] py-4">

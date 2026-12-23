@@ -119,19 +119,19 @@ describe('batchPrompt', () => {
   it('counts what an add takes and what it leaves', () => {
     expect(batchPrompt('add', 12, 3)).toEqual({
       title: 'Add 12 payments?',
-      message: '3 others need a look and will stay in Review.',
+      message: '3 others need a look and will stay here.',
       confirmLabel: 'Add',
       destructive: false,
     });
     expect(batchPrompt('add', 1, 1).title).toBe('Add 1 payment?');
-    expect(batchPrompt('add', 1, 1).message).toBe('1 other needs a look and will stay in Review.');
+    expect(batchPrompt('add', 1, 1).message).toBe('1 other needs a look and will stay here.');
     expect(batchPrompt('add', 4).message).toBe('Each is added as read, with its suggested category and account.');
   });
 
   it('marks a discard as destructive and names a filtered one', () => {
     expect(batchPrompt('discard', 8)).toMatchObject({ title: 'Discard 8 items?', confirmLabel: 'Discard', destructive: true });
     expect(batchPrompt('discard', 1).title).toBe('Discard 1 item?');
-    expect(batchPrompt('discard_filtered', 5).title).toBe('Discard 5 filtered items?');
+    expect(batchPrompt('discard_filtered', 5).title).toBe('Discard 5 ignored messages?');
   });
 });
 
