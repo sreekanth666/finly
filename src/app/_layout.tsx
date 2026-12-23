@@ -19,6 +19,7 @@ import { syncRunningBudgets } from '@/db/repositories/budgets';
 import { getCurrency, getFlag } from '@/db/repositories/settings';
 import { runSeed } from '@/db/seed';
 import { useCaptureSync, useShareIntake } from '@/features/capture/sync';
+import { DeletedExpenseToast } from '@/features/expenses/delete-undo';
 import { useReminderSync, useReminderTapRouting } from '@/features/reminders/hooks';
 import { AppLock } from '@/features/security/app-lock';
 import { WidgetSync } from '@/features/widget/hooks';
@@ -251,6 +252,9 @@ export default function RootLayout() {
                 {/* Import is a task with its own steps, so it comes up over settings. */}
                 <Stack.Screen name="settings/import" options={{ presentation: 'modal' }} />
               </Stack>
+              {/* After the Stack, so it is drawn over whichever screen a delete
+                  returned to. */}
+              <DeletedExpenseToast />
               </AppLock>
               </>
             )}

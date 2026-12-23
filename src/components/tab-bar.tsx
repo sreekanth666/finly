@@ -15,6 +15,12 @@ const MIN_BELOW = 20;
 /* Kept clear of the gesture pill when the inset is taller than that air. */
 const ABOVE_INSET = 4;
 
+const belowItems = (bottomInset: number): number => Math.max(MIN_BELOW, bottomInset + ABOVE_INSET);
+
+/** How much of the screen the bar takes, for what floats just above it. */
+export const tabBarHeight = (bottomInset: number): number =>
+  ITEMS_HEIGHT + belowItems(bottomInset);
+
 /**
  * The docked bar. Rendered through `<TabList asChild>`, so the triggers stay
  * direct children of the list — expo-router discovers them by walking the
@@ -32,7 +38,7 @@ export const TabBar = forwardRef<View, ViewProps & { children: ReactNode }>(
   ({ style, ...props }, ref) => {
     const insets = useSafeAreaInsets();
     const isKeyboardVisible = useKeyboardState((state) => state.isVisible);
-    const below = Math.max(MIN_BELOW, insets.bottom + ABOVE_INSET);
+    const below = belowItems(insets.bottom);
 
     return (
       <View

@@ -23,7 +23,7 @@ describe('groupByLocalDay', () => {
     expect(groups.map((group) => [group.key, group.label, group.items.length])).toEqual([
       ['2026-08-26', 'Today', 2],
       ['2026-08-25', 'Yesterday', 1],
-      ['2026-08-24', 'Mon, 24 Aug', 1],
+      ['2026-08-24', 'Mon 24 Aug', 1],
     ]);
   });
 

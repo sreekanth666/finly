@@ -20,8 +20,7 @@ import {
   type FilterValues,
 } from '@/components/transaction-filters';
 import { TransactionRow, TRANSACTION_ROW_HEIGHT } from '@/components/transaction-row';
-import { UndoToast } from '@/components/undo-toast';
-import { restoreExpense, softDeleteExpense } from '@/db/repositories/expenses';
+import { softDeleteExpense } from '@/db/repositories/expenses';
 import type { ExpenseListItem } from '@/db/repositories/expenses';
 import { useAction } from '@/db/use-action';
 import { feedRowOffsets, flattenGroups, type FeedRow } from '@/domain/feed';
@@ -29,6 +28,7 @@ import { addPeriods, currentPeriod, isPeriodKey, periodsBetween } from '@/domain
 import { isBudgetScope } from '@/domain/spend';
 import { useReviewSummary } from '@/features/capture/hooks';
 import { useAccounts, useCategories, useCategoriesByUse } from '@/features/catalog/hooks';
+import { offerExpenseUndo } from '@/features/expenses/delete-undo';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
@@ -63,7 +63,6 @@ export default function TransactionsScreen() {
     part: 'month',
   });
   const [limit, setLimit] = useState(PAGE_SIZE);
-  const [undoable, setUndoable] = useState<{ id: string; item: string } | null>(null);
 
   /*
    * `?scope=&period=&at=` when opened from the spend summary on Home,
@@ -144,7 +143,6 @@ export default function TransactionsScreen() {
   );
 
   const remove = useAction(softDeleteExpense);
-  const restore = useAction(restoreExpense);
 
   const isFiltered =
     search.trim().length > 0 || Object.values(values).some((value) => value !== null);
@@ -296,7 +294,7 @@ export default function TransactionsScreen() {
                   /* Offer the undo only once the delete actually landed —
                      otherwise a failed write leaves an Undo for something that
                      was never deleted. */
-                  if (outcome.ok) setUndoable({ id: item.item.id, item: item.item.item });
+                  if (outcome.ok) offerExpenseUndo({ id: item.item.id, item: item.item.item });
                 }}>
                 <TransactionRow
                   expense={item.item}
@@ -358,20 +356,6 @@ export default function TransactionsScreen() {
         accounts={accounts.data ?? []}
         resultCount={total}
       />
-
-      {/* Floats over the foot of the list, just above the tab bar. */}
-      {undoable !== null && (
-        <View className="absolute inset-x-0 bottom-0">
-          <UndoToast
-            message={`Deleted “${undoable.item}”`}
-            onUndo={async () => {
-              await restore.run(undoable.id);
-              setUndoable(null);
-            }}
-            onExpire={() => setUndoable(null)}
-          />
-        </View>
-      )}
     </SafeAreaView>
   );
 }

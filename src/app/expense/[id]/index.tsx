@@ -1,104 +1,39 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { ArrowLeft, CreditCard, Plus, Trash2, Undo2 } from '@/components/icons';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
+import { withUniwind } from 'uniwind';
 
+import { AccountSheet } from '@/components/account-sheet';
 import { AddSettlementSheet, type SettlementDraft } from '@/components/add-settlement-sheet';
 import { Amount } from '@/components/amount';
 import { Button } from '@/components/button';
+import { CategorySheet } from '@/components/category-sheet';
 import { ConvertToCardPaymentSheet } from '@/components/convert-to-card-payment-sheet';
-import { Icon } from '@/components/icon';
-import { iconFor } from '@/components/icon-registry';
-import { IconButton } from '@/components/icon-button';
+import { NoteRow, useNoteEditor } from '@/components/expense-detail-note';
+import { SettlementsCard } from '@/components/expense-detail-settlements';
+import { GroupCard } from '@/components/group-card';
 import { NotFound } from '@/components/not-found';
 import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
+import { ScreenHeader } from '@/components/screen-header';
+import { SettingsRow } from '@/components/settings-row';
 import { SourceMessage } from '@/components/source-message';
+import { ToggleRow } from '@/components/toggle';
 import { convertExpenseToCardPayment } from '@/db/repositories/card-payments';
 import { softDeleteExpense } from '@/db/repositories/expenses';
-import {
-  addSettlement,
-  softDeleteSettlement,
-  type SettlementListItem,
-} from '@/db/repositories/settlements';
+import { addSettlement, softDeleteSettlement } from '@/db/repositories/settlements';
 import { useAction, useSubmitOnce } from '@/db/use-action';
-import { formatMinor } from '@/domain/money';
-import { formatDateLong, formatDayLabel, formatTime } from '@/domain/period';
+import { formatMinor, speakMinor } from '@/domain/money';
+import { formatClock, formatDayLabel } from '@/domain/period';
 import { summariseSettlements } from '@/domain/settlement';
-import { useAccounts } from '@/features/catalog/hooks';
-import { useExpenseDetail } from '@/features/expenses/hooks';
+import { ACCOUNT_TYPE_LABELS } from '@/features/accounts/presentation';
+import { offerExpenseUndo } from '@/features/expenses/delete-undo';
+import { useAccounts, useCategoriesByUse } from '@/features/catalog/hooks';
+import { useExpenseDetail, useUpdateExpenseFields } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
-import { toAppColor } from '@/theme';
 
-/**
- * Class strings spelled out per position. `divide-y` is not an option: it
- * compiles to a child-combinator selector, which has no meaning on native and
- * silently renders no separator at all.
- */
-const ROW = {
-  first: 'flex-row items-center justify-between gap-4 px-4 py-3',
-  rest: 'flex-row items-center justify-between gap-4 border-t border-border px-4 py-3',
-} as const;
-
-type DetailRowProps = { label: string; isFirst: boolean; children: React.ReactNode };
-
-function DetailRow({ label, isFirst, children }: DetailRowProps) {
-  return (
-    <View className={isFirst ? ROW.first : ROW.rest}>
-      <Typography type="body-sm" color="muted">
-        {label}
-      </Typography>
-      <View className="flex-1 flex-row items-center justify-end gap-2">{children}</View>
-    </View>
-  );
-}
-
-function SettlementRow({
-  settlement,
-  onDelete,
-}: {
-  settlement: SettlementListItem;
-  onDelete: () => void;
-}) {
-  return (
-    <View className="flex-row items-center gap-3 px-2 py-2">
-      <View className="size-9 items-center justify-center rounded-xl bg-surface-secondary">
-        <Icon icon={Undo2} color="income" size={16} />
-      </View>
-
-      <View className="flex-1 gap-0.5">
-        <Typography type="body-sm" weight="semibold" truncate>
-          {settlement.note ?? 'Returned'}
-        </Typography>
-        <Typography type="body-xs" color="muted" truncate>
-          {[formatDayLabel(settlement.settledAt), settlement.account?.name]
-            .filter(Boolean)
-            .join(' · ')}
-        </Typography>
-      </View>
-
-      <Amount
-        value={settlement.amountMinor}
-        sign="always"
-        className="type-amount-sm text-income"
-        fractionClassName="type-amount-sm"
-      />
-
-      {/* A settlement entered by mistake has to be removable, or the expense is
-          stuck reading a figure that never happened. Soft delete, so the
-          expense's own history stays intact. */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Remove this settlement"
-        hitSlop={8}
-        onPress={onDelete}
-        className="size-8 items-center justify-center rounded-lg active:bg-surface-secondary">
-        <Icon icon={Trash2} color="muted" size={14} />
-      </Pressable>
-    </View>
-  );
-}
+const Scroll = withUniwind(KeyboardAwareScrollView);
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -113,12 +48,20 @@ export default function ExpenseDetailScreen() {
    */
   const detail = useExpenseDetail(id);
   const accounts = useAccounts();
+  const categories = useCategoriesByUse();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [isConvertOpen, setIsConvertOpen] = useState(false);
+  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
+  const [isAccountOpen, setIsAccountOpen] = useState(false);
+  /* Deleted, and on the way out: not the moment to say it can't be found. */
+  const [isLeaving, setIsLeaving] = useState(false);
   const convert = useAction(convertExpenseToCardPayment);
   const settle = useAction(addSettlement);
   const remove = useAction(softDeleteExpense);
   const removeSettlement = useAction(softDeleteSettlement);
+  /* Shown values come from the row, so a refused write simply leaves them. */
+  const fields = useUpdateExpenseFields();
+  const noteEditor = useNoteEditor();
   /* One push per press: Edit stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
   /*
@@ -142,20 +85,38 @@ export default function ExpenseDetailScreen() {
     return true;
   });
 
+  /* No dialog: a toast over the screen underneath takes it back. Once only, or a
+     second tap would step back twice. */
+  const deleteOnce = useSubmitOnce(async (expenseId: string, item: string) => {
+    noteEditor.commit();
+    setIsLeaving(true);
+    const outcome = await remove.run(expenseId);
+    if (!outcome.ok) {
+      setIsLeaving(false);
+      return false;
+    }
+    offerExpenseUndo({ id: expenseId, item });
+    router.back();
+    return true;
+  });
+
   /* Both the button and the sheet's own dismissal go through here, so the
      re-arm above can never be skipped by opening it the other way. */
   const setSheetOpen = (next: boolean) => {
-    if (next) addOnce.reset();
+    if (next) {
+      addOnce.reset();
+      settle.reset();
+    }
     setIsSheetOpen(next);
   };
 
-  const failure = detail.error ?? accounts.error;
+  const failure = detail.error ?? accounts.error ?? categories.error;
   if (failure !== null && failure !== undefined) {
     return <NotFound title="Can't open this expense" description={failure.message} />;
   }
 
   const view = detail.data;
-  if (view === null) {
+  if (view === null && !isLeaving) {
     return (
       <NotFound
         title="Expense not found"
@@ -163,7 +124,25 @@ export default function ExpenseDetailScreen() {
       />
     );
   }
-  if (view === undefined) return null;
+
+  const header = (actions?: React.ReactNode) => (
+    <View className="px-5 pt-2">
+      <ScreenHeader
+        variant="pushed"
+        onBack={() => router.back()}
+        backLabel="Go back"
+        trailing={actions}
+      />
+    </View>
+  );
+
+  if (view === undefined || view === null) {
+    return (
+      <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+        {header()}
+      </SafeAreaView>
+    );
+  }
 
   const { expense, settlements } = view;
   const { settledMinor, effectiveMinor, isSettled, isPartlySettled } = summariseSettlements(
@@ -172,9 +151,15 @@ export default function ExpenseDetailScreen() {
   );
   const hasReturns = isSettled || isPartlySettled;
 
-  const cards = (accounts.data ?? []).filter(
-    (account) => account.type === 'credit_card' && !account.isArchived,
-  );
+  const liveAccounts = (accounts.data ?? []).filter((account) => !account.isArchived);
+  const cards = liveAccounts.filter((account) => account.type === 'credit_card');
+  const when = `${formatDayLabel(expense.occurredAt)}, ${formatClock(expense.occurredAt)}`;
+
+  const openEdit = () => {
+    /* First, so the form is seeded with the note just typed. */
+    noteEditor.commit();
+    navigate(`/expense/${expense.id}/edit`);
+  };
 
   /* The expense is gone once this lands, so its screen is replaced by the card's
      — where the payment now lives, and where the undo is offered. */
@@ -185,239 +170,234 @@ export default function ExpenseDetailScreen() {
     router.replace({ pathname: '/card/[id]', params: { id: cardId, converted: outcome.value } });
   };
 
-  const confirmDelete = () => {
-    Alert.alert('Delete this expense?', 'It will be removed from your totals.', [
+  const confirmRemoveSettlement = (settlementId: string) => {
+    Alert.alert('Remove this settlement?', 'The expense goes back to its full amount.', [
       { text: 'Cancel', style: 'cancel' },
       {
-        text: 'Delete',
+        text: 'Remove',
         style: 'destructive',
-        onPress: async () => {
-          const outcome = await remove.run(expense.id);
-          if (outcome.ok) router.back();
+        onPress: () => {
+          void removeSettlement.run(settlementId);
         },
       },
     ]);
   };
 
-  const recordRows = [
-    {
-      key: 'category',
-      label: 'Category',
-      content: expense.category ? (
-        <>
-          <Icon
-            icon={iconFor(expense.category.icon)}
-            color={toAppColor(expense.category.colorToken, 'muted')}
-            size={15}
-          />
-          <Typography type="body-sm" weight="medium">
-            {expense.category.name}
-          </Typography>
-        </>
-      ) : (
-        <Typography type="body-sm" color="muted">
-          Uncategorised
-        </Typography>
-      ),
-    },
-    {
-      key: 'account',
-      label: 'Paid from',
-      content: (
-        <Typography type="body-sm" weight="medium">
-          {expense.account?.name ?? 'Not recorded'}
-        </Typography>
-      ),
-    },
-    {
-      key: 'date',
-      label: 'Date',
-      content: (
-        <Typography type="body-sm" weight="medium">
-          {`${formatDateLong(expense.occurredAt)}, ${formatTime(expense.occurredAt)}`}
-        </Typography>
-      ),
-    },
-    {
-      key: 'budget',
-      label: 'Counts to budget',
-      content: (
-        <Typography type="body-sm" weight="medium">
-          {expense.countsToBudget ? 'Yes' : 'No'}
-        </Typography>
-      ),
-    },
-    ...(expense.note === null
-      ? []
-      : [
-          {
-            key: 'note',
-            label: 'Note',
-            content: (
-              <Typography type="body-sm" weight="medium" className="flex-1 text-right">
-                {expense.note}
-              </Typography>
-            ),
-          },
-        ]),
-  ];
+  const errors = [
+    remove.errorMessage,
+    fields.errorMessage,
+    noteEditor.errorMessage,
+    removeSettlement.errorMessage,
+  ].filter((message): message is string => message !== null);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScrollView contentContainerClassName="gap-6 px-5 pb-10 pt-2" showsVerticalScrollIndicator={false}>
-        <View className="flex-row items-center justify-between gap-2">
-          <IconButton icon={ArrowLeft} label="Go back" onPress={() => router.back()} />
-          <View className="flex-row items-center gap-2">
-            <IconButton icon={Trash2} label="Delete expense" color="danger" onPress={confirmDelete} />
-            <Button
-              label="Edit"
-              tone="secondary"
-              size="sm"
-              onPress={() => navigate(`/expense/${expense.id}/edit`)}
-            />
-          </View>
-        </View>
+    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+      {header(
+        <View className="flex-row items-center gap-4">
+          <Button
+            label="Edit"
+            tone="text"
+            size="sm"
+            accessibilityLabel="Edit amount, description and date"
+            onPress={openEdit}
+          />
+          <Button
+            label="Delete"
+            tone="danger"
+            size="sm"
+            accessibilityLabel="Delete expense"
+            onPress={() => void deleteOnce.submit(expense.id, expense.item)}
+          />
+        </View>,
+      )}
 
-        <View className="items-center gap-1 pt-2">
-          <Typography type="body-xs" color="muted">
-            {hasReturns ? 'Counts as' : 'Amount'}
-          </Typography>
-          <Amount value={effectiveMinor} className="type-metric text-foreground" showFraction={false} />
+      <Scroll
+        className="flex-1"
+        contentContainerClassName="gap-4 px-5 pt-4 pb-6"
+        mode="layout"
+        bottomOffset={24}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        {/* A label replaces the children for a screen reader, so it says them. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={[
+            hasReturns
+              ? `Counts as ${speakMinor(effectiveMinor)}, originally ${speakMinor(expense.amountMinor)}`
+              : speakMinor(effectiveMinor),
+            expense.item,
+            when,
+            'Edit',
+          ].join(', ')}
+          onPress={openEdit}
+          className="gap-1 px-1 pb-2 active:opacity-60">
+          {hasReturns && <Typography className="type-caption text-muted">Counts as</Typography>}
+          <Amount
+            value={effectiveMinor}
+            className="type-figure text-foreground"
+            fractionClassName="type-title-sheet"
+            showFraction="auto"
+            fit
+            maxFontSizeMultiplier={1.2}
+          />
 
           {/* The original stays visible — a settlement offsets an expense, it
               never rewrites what was actually spent (D1). */}
           {hasReturns && (
-            <View className="flex-row items-center gap-2">
+            <View className="flex-row flex-wrap items-center gap-2">
               <Amount
                 value={expense.amountMinor}
-                className="type-amount-sm text-muted line-through"
-                fractionClassName="type-amount-sm"
+                showFraction="auto"
+                className="type-amount text-muted line-through"
+                fractionClassName="type-amount"
               />
-              <Typography type="body-xs" color="muted">
-                originally
-              </Typography>
+              <Typography className="type-caption text-muted">originally</Typography>
             </View>
           )}
 
-          <Typography type="h5" weight="semibold" className="pt-2">
+          <Typography accessibilityRole="header" className="type-headline text-foreground">
             {expense.item}
           </Typography>
-        </View>
+          <Typography type="body" color="muted">
+            {when}
+          </Typography>
+        </Pressable>
 
-        {hasReturns && (
-          <View className="flex-row items-center gap-2 rounded-2xl bg-surface px-4 py-3">
-            <Icon icon={Undo2} color="income" size={14} />
-            <Typography type="body-xs" color="muted" className="flex-1">
+        <GroupCard>
+          <SettingsRow
+            label="Category"
+            value={expense.category?.name ?? 'Uncategorised'}
+            accessibilityLabel={`Category: ${expense.category?.name ?? 'Uncategorised'}`}
+            onPress={() => {
+              fields.reset();
+              setIsCategoryOpen(true);
+            }}
+          />
+          <SettingsRow
+            label="Paid from"
+            value={expense.account?.name ?? 'Not recorded'}
+            accessibilityLabel={`Paid from: ${expense.account?.name ?? 'Not recorded'}`}
+            onPress={() => {
+              fields.reset();
+              setIsAccountOpen(true);
+            }}
+          />
+          <ToggleRow
+            label="Counts to budget"
+            value={expense.countsToBudget}
+            onValueChange={(countsToBudget) => void fields.run(expense.id, { countsToBudget })}
+          />
+          <NoteRow
+            note={expense.note}
+            editor={noteEditor}
+            onStart={() => noteEditor.start(expense.id, expense.note)}
+          />
+        </GroupCard>
+
+        {errors.map((message, index) => (
+          <Typography
+            key={index}
+            accessibilityRole="alert"
+            className="type-caption px-1 text-danger">
+            {message}
+          </Typography>
+        ))}
+
+        {/* D17: the alert this expense was confirmed from, verbatim. Kept out of
+            the note, so search and rules never match bank boilerplate. */}
+        {expense.sourceText !== null && (
+          <SourceMessage
+            title="Bank message"
+            text={expense.sourceText}
+            /* Its first line says where and when the message came from. */
+            from={
+              expense.sourceText.includes('\n') ? expense.sourceText.split('\n', 1)[0] : null
+            }
+          />
+        )}
+
+        {settlements.length > 0 && (
+          <View className="gap-2">
+            <SettlementsCard
+              settlements={settlements}
+              settledMinor={settledMinor}
+              onRemove={confirmRemoveSettlement}
+            />
+            <Typography className="type-caption px-1 text-muted">
               {`${formatMinor(settledMinor)} of ${formatMinor(expense.amountMinor)} returned — counts as ${formatMinor(effectiveMinor)}.`}
             </Typography>
           </View>
         )}
 
-        <View className="gap-3">
-          <SectionHeader label="Record" />
-          <View className="rounded-3xl bg-surface">
-            {recordRows.map((row, index) => (
-              <DetailRow key={row.key} label={row.label} isFirst={index === 0}>
-                {row.content}
-              </DetailRow>
-            ))}
-          </View>
-        </View>
-
-        {/* D17: the alert this expense was confirmed from, verbatim. Kept out of
-            the note, so search and rules never match bank boilerplate. */}
-        {expense.sourceText !== null && (
-          <View className="gap-3">
-            <SectionHeader label="Original message" />
-            <SourceMessage text={expense.sourceText} />
-          </View>
-        )}
-
-        <View className="gap-3">
-          <SectionHeader
-            label="Settlements"
-            trailing={
-              <Typography type="body-xs" color="muted">
-                {settlements.length === 0
-                  ? 'None yet'
-                  : `${formatMinor(settledMinor)} returned`}
-              </Typography>
-            }
+        {isSettled ? (
+          <Typography type="body" color="muted" className="text-center">
+            Everything has been returned on this expense.
+          </Typography>
+        ) : (
+          <Button
+            label="Someone paid me back"
+            tone="secondary"
+            accessibilityLabel="Someone paid me back, add settlement"
+            onPress={() => setSheetOpen(true)}
           />
-
-          {settlements.length > 0 && (
-            <View className="rounded-3xl bg-surface p-2">
-              {settlements.map((settlement) => (
-                <SettlementRow
-                  key={settlement.id}
-                  settlement={settlement}
-                  onDelete={() => {
-                    Alert.alert('Remove this settlement?', 'The expense goes back to its full amount.', [
-                      { text: 'Cancel', style: 'cancel' },
-                      {
-                        text: 'Remove',
-                        style: 'destructive',
-                        onPress: () => {
-                          void removeSettlement.run(settlement.id);
-                        },
-                      },
-                    ]);
-                  }}
-                />
-              ))}
-            </View>
-          )}
-
-          {(settle.errorMessage ?? removeSettlement.errorMessage) !== null && (
-            <Typography type="body-xs" className="text-danger">
-              {settle.errorMessage ?? removeSettlement.errorMessage}
-            </Typography>
-          )}
-
-          {isSettled ? (
-            <Typography type="body-xs" color="muted">
-              Everything has been returned on this expense.
-            </Typography>
-          ) : (
-            <Button
-              icon={Plus}
-              label="Add settlement"
-              tone="secondary"
-              onPress={() => setSheetOpen(true)}
-            />
-          )}
-        </View>
+        )}
 
         {/* D20: before card payments existed, a bill payment could only be
             logged as an expense. Offered only where there is a card to move it
             to, and not once money has come back — a payment has none. */}
         {cards.length > 0 && (
-          <View className="gap-2">
+          <View className="gap-1">
             <Button
-              icon={CreditCard}
               label="This was a card bill payment"
-              tone="secondary"
+              tone="text"
               isDisabled={hasReturns}
               onPress={() => {
+                noteEditor.commit();
                 convert.reset();
                 setIsConvertOpen(true);
               }}
             />
             {hasReturns && (
-              <Typography type="body-xs" color="muted">
+              <Typography className="type-caption text-center text-muted">
                 Remove the settlements first — a card payment has no money back.
               </Typography>
             )}
           </View>
         )}
-      </ScrollView>
+      </Scroll>
+
+      <CategorySheet
+        isOpen={isCategoryOpen}
+        onOpenChange={setIsCategoryOpen}
+        categories={categories.data ?? []}
+        selectedId={expense.category?.id ?? null}
+        onSelect={(categoryId) => {
+          if (categoryId !== expense.category?.id) void fields.run(expense.id, { categoryId });
+        }}
+      />
+
+      <AccountSheet
+        isOpen={isAccountOpen}
+        onOpenChange={setIsAccountOpen}
+        accounts={liveAccounts.map((account) => ({
+          id: account.id,
+          name: account.name,
+          detail: `${ACCOUNT_TYPE_LABELS[account.type]}${account.last4 ? ` ••${account.last4}` : ''}`,
+        }))}
+        selectedId={expense.account?.id ?? null}
+        onSelect={(accountId) => {
+          if (accountId !== expense.account?.id) void fields.run(expense.id, { accountId });
+        }}
+      />
 
       <ConvertToCardPaymentSheet
         isOpen={isConvertOpen}
         onOpenChange={setIsConvertOpen}
         expenseTitle={expense.item}
         cards={cards}
-        suggestedCardId={cards.some((card) => card.id === expense.account?.id) ? (expense.account?.id ?? null) : null}
+        suggestedCardId={
+          cards.some((card) => card.id === expense.account?.id) ? (expense.account?.id ?? null) : null
+        }
         isSubmitting={convert.isPending}
         errorMessage={convert.errorMessage}
         onConvert={(cardId) => void convertTo(cardId)}
@@ -430,7 +410,8 @@ export default function ExpenseDetailScreen() {
         outstanding={effectiveMinor}
         accounts={accounts.data ?? []}
         isSubmitting={settle.isPending}
-        onAdd={(draft) => addOnce.submit(expense.id, draft)}
+        errorMessage={settle.errorMessage}
+        onAdd={(draft) => void addOnce.submit(expense.id, draft)}
       />
     </SafeAreaView>
   );

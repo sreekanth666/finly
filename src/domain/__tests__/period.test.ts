@@ -7,6 +7,7 @@ import {
   daysBetween,
   daysInMonth,
   formatDateLong,
+  formatClock,
   formatDayLabel,
   formatDayShort,
   formatPeriodLong,
@@ -151,8 +152,8 @@ describe('formatting', () => {
     const now = at(2026, 8, 26, 10, 0);
     expect(formatDayLabel(at(2026, 8, 26, 8, 0), now)).toBe('Today');
     expect(formatDayLabel(at(2026, 8, 25, 23, 0), now)).toBe('Yesterday');
-    expect(formatDayLabel(at(2026, 8, 24), now)).toBe('Mon, 24 Aug');
-    expect(formatDayLabel(at(2025, 8, 24), now)).toBe('Sun, 24 Aug 2025');
+    expect(formatDayLabel(at(2026, 8, 24), now)).toBe('Mon 24 Aug');
+    expect(formatDayLabel(at(2025, 8, 24), now)).toBe('Sun 24 Aug 2025');
   });
 
   it('treats "today" as a calendar day, not the last 24 hours', () => {
@@ -166,6 +167,9 @@ describe('formatting', () => {
     expect(formatTime(at(2026, 8, 25, 11, 23))).toBe('11:23');
     expect(formatTime(at(2026, 8, 25, 9, 5))).toBe('09:05');
     expect(formatTime(at(2026, 8, 25, 0, 0))).toBe('00:00');
+    expect(formatClock(at(2026, 8, 25, 15, 2))).toBe('3:02 pm');
+    expect(formatClock(at(2026, 8, 25, 0, 5))).toBe('12:05 am');
+    expect(formatClock(at(2026, 8, 25, 12, 0))).toBe('12:00 pm');
   });
 });
 
