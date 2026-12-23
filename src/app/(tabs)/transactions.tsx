@@ -1,17 +1,24 @@
 import { Typography } from 'heroui-native';
-import { Plus, Receipt, Search, X } from '@/components/icons';
+import { ChevronRight, Plus, Receipt, Search } from '@/components/icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { FlatList, Pressable, TextInput, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 
+import { Amount } from '@/components/amount';
+import { DropdownChip } from '@/components/chip';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
-import { FilterChipBar, type FilterOption } from '@/components/filter-chip-bar';
 import { Icon } from '@/components/icon';
 import { SafeAreaView } from '@/components/safe-area-view';
 import { ScreenHeader } from '@/components/screen-header';
+import { SearchField } from '@/components/search-field';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
-import { TransactionFilters } from '@/components/transaction-filters';
+import {
+  monthLabel,
+  TransactionFilters,
+  type FilterPart,
+  type FilterValues,
+} from '@/components/transaction-filters';
 import { TransactionRow, TRANSACTION_ROW_HEIGHT } from '@/components/transaction-row';
 import { UndoToast } from '@/components/undo-toast';
 import { restoreExpense, softDeleteExpense } from '@/db/repositories/expenses';
@@ -19,17 +26,26 @@ import type { ExpenseListItem } from '@/db/repositories/expenses';
 import { useAction } from '@/db/use-action';
 import { feedRowOffsets, flattenGroups, type FeedRow } from '@/domain/feed';
 import { addPeriods, currentPeriod, isPeriodKey, periodsBetween } from '@/domain/period';
-import { isBudgetScope, type BudgetScope } from '@/domain/spend';
-import { useAccounts, useCategories } from '@/features/catalog/hooks';
+import { isBudgetScope } from '@/domain/spend';
+import { useReviewSummary } from '@/features/capture/hooks';
+import { useAccounts, useCategories, useCategoriesByUse } from '@/features/catalog/hooks';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
-import { useAppColor } from '@/theme';
 
 /** One page of the feed. The list asks for more as it reaches the end. */
 const PAGE_SIZE = 60;
-const HEADER_HEIGHT = 36;
+/* The day heading: the 14 gap above it, its 20 line and the 6 to its card. The
+   same number sizes the view and feeds getItemLayout. */
+const HEADER_HEIGHT = 40;
+/* Larger text than this would not fit the fixed heading. */
+const MAX_SCALE = 1.3;
 
-type FilterId = 'all' | string;
+const NO_FILTERS: FilterValues = {
+  monthsBack: null,
+  categoryId: null,
+  accountId: null,
+  budgetScope: null,
+};
 
 const firstParam = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -38,19 +54,20 @@ export default function TransactionsScreen() {
   /* One push per press: the row stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
 
-  const [filter, setFilter] = useState<FilterId>('all');
   const [search, setSearch] = useState('');
-  const [budgetScope, setBudgetScope] = useState<BudgetScope | null>(null);
-  /* §7.3 names three filters. The repository has supported period and account
-     since M1; only the category chips were ever wired up. */
-  const [accountId, setAccountId] = useState<string | null>(null);
-  const [monthsBack, setMonthsBack] = useState<number | null>(null);
+  const [values, setValues] = useState<FilterValues>(NO_FILTERS);
+  const { monthsBack, categoryId, accountId, budgetScope } = values;
+  /* The part stays put while the sheet closes, so its content doesn't jump. */
+  const [sheet, setSheet] = useState<{ isOpen: boolean; part: FilterPart }>({
+    isOpen: false,
+    part: 'month',
+  });
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [undoable, setUndoable] = useState<{ id: string; item: string } | null>(null);
 
   /*
-   * `?scope=&period=&at=` when opened from the spend summary on Balance, and
-   * `?account=&at=` from a card's own screen.
+   * `?scope=&period=&at=` when opened from the spend summary on Home,
+   * `?account=&at=` from a card's own screen, and `?category=` likewise.
    *
    * This tab stays mounted for the life of the app, so the params cannot seed
    * the state above — those initialisers ran long before the tap. They are
@@ -63,6 +80,7 @@ export default function TransactionsScreen() {
     scope?: string | string[];
     period?: string | string[];
     account?: string | string[];
+    category?: string | string[];
     at?: string | string[];
   }>();
   const requestedAt = firstParam(params.at);
@@ -78,14 +96,16 @@ export default function TransactionsScreen() {
         : -1;
 
     setAppliedAt(requestedAt);
-    setFilter('all');
     setSearch('');
-    /* An id that names no account simply matches nothing, which the empty
-       state already explains with a way out. */
-    setAccountId(firstParam(params.account) ?? null);
     setLimit(PAGE_SIZE);
-    setBudgetScope(isBudgetScope(scope) ? scope : null);
-    setMonthsBack(back >= 0 ? back : null);
+    /* An id that names no account or category simply matches nothing, which the
+       empty state already explains with a way out. */
+    setValues({
+      monthsBack: back >= 0 ? back : null,
+      categoryId: firstParam(params.category) ?? null,
+      accountId: firstParam(params.account) ?? null,
+      budgetScope: isBudgetScope(scope) ? scope : null,
+    });
   }
 
   /*
@@ -93,25 +113,20 @@ export default function TransactionsScreen() {
    * settled value while the field itself stays on the latest keystroke.
    */
   const deferredSearch = useDeferredValue(search);
-  const mutedColor = useAppColor('muted');
 
-  const categories = useCategories();
-  const accounts = useAccounts();
+  /* Archived ones too, so a filter arriving for one can still be named. */
+  const categories = useCategories(true);
+  const categoriesByUse = useCategoriesByUse();
+  const accounts = useAccounts(true);
+  /* The same read as Home's card, so the two never show different numbers. */
+  const waiting = useReviewSummary().data?.count ?? 0;
 
   const period = monthsBack === null ? undefined : addPeriods(currentPeriod(), -monthsBack);
-
-  const filters = useMemo<FilterOption<FilterId>[]>(
-    () => [
-      { id: 'all', label: 'All' },
-      ...(categories.data ?? []).map((category) => ({ id: category.id, label: category.name })),
-    ],
-    [categories.data],
-  );
 
   const feed = useExpenseFeed(
     {
       period,
-      categoryIds: filter === 'all' ? undefined : [filter],
+      categoryIds: categoryId === null ? undefined : [categoryId],
       accountIds: accountId === null ? undefined : [accountId],
       search: deferredSearch,
       budgetScope: budgetScope ?? undefined,
@@ -132,77 +147,105 @@ export default function TransactionsScreen() {
   const restore = useAction(restoreExpense);
 
   const isFiltered =
-    filter !== 'all' ||
-    search.trim().length > 0 ||
-    budgetScope !== null ||
-    accountId !== null ||
-    monthsBack !== null;
+    search.trim().length > 0 || Object.values(values).some((value) => value !== null);
 
   const clearFilters = () => {
-    setFilter('all');
     setSearch('');
-    setBudgetScope(null);
-    setAccountId(null);
-    setMonthsBack(null);
+    setValues(NO_FILTERS);
   };
+
+  /* Most used first for the sheet; the archived rest follow, shown only if selected. */
+  const ranked = categoriesByUse.data ?? [];
+  const sheetCategories = [
+    ...ranked,
+    ...(categories.data ?? []).filter((category) => category.isArchived),
+  ];
+  const categoryName = categories.data?.find((category) => category.id === categoryId)?.name;
+  const accountName = accounts.data?.find((account) => account.id === accountId)?.name;
+  /* Nothing to choose between until an account exists. */
+  const hasAccounts =
+    accountId !== null || (accounts.data ?? []).some((account) => !account.isArchived);
+
+  const openSheet = (part: FilterPart) => setSheet({ isOpen: true, part });
+
+  const total = feed.data?.total;
+  /* The chips name the month, category and account; the budget side has none. */
+  const summary =
+    total === undefined
+      ? ''
+      : [
+          total === 1 ? '1 expense' : `${total} expenses`,
+          budgetScope === 'budget'
+            ? 'in budget'
+            : budgetScope === 'off-budget'
+              ? 'outside budget'
+              : null,
+        ]
+          .filter(Boolean)
+          .join(', ');
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      {/* The header, title and filters sit outside the list so the filter stays
+      {/* The header, search and filters sit outside the list so they stay
           reachable however far the feed is scrolled. */}
-      <View className="gap-4 pt-2 pb-3">
-        <View className="px-5">
-          <ScreenHeader title="Transactions" />
-        </View>
+      <View className="gap-3.5 px-5">
+        <ScreenHeader title="Activity" />
 
-        {/* items-stretch, so the filter trigger takes its height from the field
-            beside it rather than needing one hard-coded to match. */}
-        <View className="flex-row items-stretch gap-2 px-5">
-          <View className="flex-1 flex-row items-center gap-2 rounded-2xl bg-surface px-3">
-            <Icon icon={Search} color="muted" size={16} />
-            <TextInput
-              className="type-body-sm flex-1 py-2.5 text-foreground"
-              placeholder="Search item or note"
-              placeholderTextColor={mutedColor}
-              value={search}
-              onChangeText={setSearch}
-              autoCorrect={false}
-              returnKeyType="search"
-              accessibilityLabel="Search transactions"
-            />
-            {search.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                hitSlop={8}
-                onPress={() => setSearch('')}>
-                <Icon icon={X} color="muted" size={16} />
-              </Pressable>
-            )}
-          </View>
+        <SearchField value={search} onChangeText={setSearch} accessibilityLabel="Search activity" />
 
-          <TransactionFilters
-            monthsBack={monthsBack}
-            onMonthsBackChange={setMonthsBack}
-            accountId={accountId}
-            onAccountIdChange={setAccountId}
-            budgetScope={budgetScope}
-            onBudgetScopeChange={setBudgetScope}
-            accounts={accounts.data ?? []}
-            resultCount={feed.data?.total}
+        {/* Wraps rather than truncating the labels on a narrow or large-text phone. */}
+        <View className="flex-row flex-wrap gap-2">
+          <DropdownChip
+            label={monthsBack === null ? 'Month' : monthLabel(monthsBack)}
+            accessibilityLabel={
+              monthsBack === null ? 'Filter by month' : `Month: ${monthLabel(monthsBack)}`
+            }
+            active={monthsBack !== null}
+            onPress={() => openSheet('month')}
           />
+          <DropdownChip
+            label={categoryName ?? 'Category'}
+            accessibilityLabel={
+              categoryId === null ? 'Filter by category' : `Category: ${categoryName ?? 'unknown'}`
+            }
+            active={categoryId !== null}
+            onPress={() => openSheet('category')}
+          />
+          {hasAccounts && (
+            <DropdownChip
+              label={accountName ?? 'Account'}
+              accessibilityLabel={
+                accountId === null ? 'Filter by account' : `Account: ${accountName ?? 'unknown'}`
+              }
+              active={accountId !== null}
+              onPress={() => openSheet('account')}
+            />
+          )}
         </View>
 
-        <FilterChipBar options={filters} selectedId={filter} onSelect={setFilter} />
-
-        {/* The count sat on the end of the budget-only row; with that row gone
-            it lives under the categories, where it still answers "how much did
-            the filters just cut away?". */}
-        {feed.data !== undefined && (
-          <View className="px-5">
-            <Typography type="body-xs" color="muted">
-              {feed.data.total === 1 ? '1 expense' : `${feed.data.total} expenses`}
+        {waiting > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Opens the review inbox"
+            onPress={() => navigate('/inbox')}
+            className="min-h-[52px] flex-row items-center justify-between gap-3 rounded-[20px] bg-amber py-2 pr-4 pl-5 active:opacity-60">
+            <Typography type="body" weight="semibold" className="shrink text-amber-foreground">
+              {waiting === 1 ? '1 expense detected' : `${waiting} expenses detected`}
             </Typography>
+            <Icon icon={ChevronRight} color="amber-foreground" size={20} strokeWidth={2.2} />
+          </Pressable>
+        )}
+
+        {isFiltered && total !== undefined && total > 0 && (
+          <View className="flex-row items-center justify-between gap-3 px-5">
+            <Typography className="type-body-sm shrink text-muted">{summary}</Typography>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear filters"
+              onPress={clearFilters}
+              className="min-h-12 justify-center pl-3 active:opacity-60">
+              <Typography className="type-button text-link">Clear</Typography>
+            </Pressable>
           </View>
         )}
       </View>
@@ -223,14 +266,31 @@ export default function TransactionsScreen() {
           keyExtractor={(row) => row.key}
           renderItem={({ item }) =>
             item.type === 'header' ? (
-              <View className="h-9 justify-end pb-1">
-                <Typography type="body-xs" weight="semibold" color="muted">
+              <View
+                style={{ height: HEADER_HEIGHT }}
+                className="flex-row items-end justify-between gap-3 px-5 pb-1.5">
+                <Typography
+                  accessibilityRole="header"
+                  type="body-sm"
+                  weight="semibold"
+                  className="shrink text-muted"
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={MAX_SCALE}>
                   {item.label}
                 </Typography>
+                <Amount
+                  value={item.totalMinor}
+                  className="type-body-sm text-muted"
+                  fractionClassName="type-body-sm"
+                  showFraction="auto"
+                  maxFontSizeMultiplier={MAX_SCALE}
+                />
               </View>
             ) : (
               <SwipeToDelete
                 accessibilityLabel={item.item.item}
+                first={item.isFirst}
+                last={item.isLast}
                 onDelete={async () => {
                   const outcome = await remove.run(item.item.id);
                   /* Offer the undo only once the delete actually landed —
@@ -241,6 +301,8 @@ export default function TransactionsScreen() {
                 <TransactionRow
                   expense={item.item}
                   meta="none"
+                  first={item.isFirst}
+                  last={item.isLast}
                   onPress={() => navigate(`/expense/${item.item.id}`)}
                 />
               </SwipeToDelete>
@@ -264,7 +326,7 @@ export default function TransactionsScreen() {
           contentContainerClassName="px-5 pb-6"
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
-            isFiltered ? (
+            feed.data === undefined ? null : isFiltered ? (
               <EmptyState
                 icon={Search}
                 title="Nothing matches"
@@ -282,6 +344,20 @@ export default function TransactionsScreen() {
           }
         />
       )}
+
+      <TransactionFilters
+        isOpen={sheet.isOpen}
+        onOpenChange={(isOpen) => setSheet((current) => ({ ...current, isOpen }))}
+        part={sheet.part}
+        values={values}
+        onChange={(next) => {
+          setValues((current) => ({ ...current, ...next }));
+          setLimit(PAGE_SIZE);
+        }}
+        categories={sheetCategories}
+        accounts={accounts.data ?? []}
+        resultCount={total}
+      />
 
       {/* Floats over the foot of the list, just above the tab bar. */}
       {undoable !== null && (
