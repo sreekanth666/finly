@@ -84,8 +84,11 @@ export type ChipWrapProps<Id extends string> = {
   size?: ChipSize;
   /** Equal-width grid instead of wrapping to content. */
   columns?: 2 | 3;
-  /** A trailing chip that opens the rest of the list ("All 12"). */
-  more?: { label: string; onPress: () => void };
+  /**
+   * A trailing chip that opens the rest of the list ("All 12"). Its words are
+   * in the accent colour unless `tone` makes it one more of the chips.
+   */
+  more?: { label: string; onPress: () => void; tone?: ChipTone };
   accessibilityLabel?: string;
 };
 
@@ -119,7 +122,7 @@ export function ChipWrap<Id extends string>({
       <Chip
         key="__more"
         label={more.label}
-        tone="more"
+        tone={more.tone ?? 'more'}
         size={size}
         compact={!isGrid}
         onPress={more.onPress}

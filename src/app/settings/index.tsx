@@ -20,7 +20,7 @@ import { useReminderSettings } from '@/features/reminders/hooks';
 import { useCaptureEnabled, useReviewCount } from '@/features/capture/hooks';
 import { formatMinor } from '@/domain/money';
 import { formatDayShort } from '@/domain/period';
-import { formatReminderTime } from '@/domain/reminders';
+import { displayReminderTime } from '@/domain/reminders';
 
 const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
@@ -94,7 +94,7 @@ export default function SettingsScreen() {
   const warning = backupStatus.data === undefined ? null : backupWarning(backupStatus.data);
 
   return (
-    <SettingsScreenFrame title="Settings">
+    <SettingsScreenFrame title="Settings" topClassName="pt-3.5">
       {warning !== null && (
         <View className="gap-3.5 rounded-3xl bg-amber px-5 pb-5 pt-[18px]">
           <View>
@@ -132,7 +132,7 @@ export default function SettingsScreen() {
             reminder.data === undefined
               ? '—'
               : reminder.data.enabled
-                ? formatReminderTime(reminder.data.time)
+                ? displayReminderTime(reminder.data.time)
                 : 'Off'
           }
           onPress={() => navigate('/settings/reminders')}

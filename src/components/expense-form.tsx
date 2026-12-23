@@ -25,7 +25,7 @@ import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor, formatMinor, minorToEntry, type Minor } from '@/domain/money';
 import { formatDayShort, startOfLocalDay } from '@/domain/period';
 import { matchRule, type Rule } from '@/domain/rules';
-import { ACCOUNT_TYPE_LABELS } from '@/features/accounts/presentation';
+import { accountDetail } from '@/features/accounts/presentation';
 
 /**
  * What the form hands back. `occurredAt` is a real instant now — the design pass
@@ -346,9 +346,7 @@ export function ExpenseForm({
   const accountItems = accounts.map((account) => ({
     id: account.id,
     name: account.name,
-    detail: account.last4
-      ? `${ACCOUNT_TYPE_LABELS[account.type]} ••${account.last4}`
-      : ACCOUNT_TYPE_LABELS[account.type],
+    detail: accountDetail(account),
   }));
 
   const submit = () => {

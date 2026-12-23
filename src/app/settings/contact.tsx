@@ -26,7 +26,7 @@ const TOPICS: ChipOption<ReportTopic>[] = [
 
 const PLACEHOLDERS: Record<ReportTopic, string> = {
   detection: 'What went wrong? A bank whose alerts never arrive, an amount read wrong, a payment filed as something else…',
-  other: 'A bug, an idea, a question — anything.',
+  other: 'A bug, an idea or a question',
 };
 
 /**
@@ -167,24 +167,28 @@ export default function ContactScreen() {
       <SettingsHeading label="Also send" />
       <GroupCard className="pl-5 pr-3.5">
         <ToggleRow
+          tall
           label="App and phone details"
           description="Versions, model, language, time zone"
           value={sections.appDevice}
           onValueChange={toggle('appDevice')}
         />
         <ToggleRow
+          tall
           label="How detection is doing"
           description="Settings, listener and counts by bank, no amounts"
           value={sections.detection}
           onValueChange={toggle('detection')}
         />
         <ToggleRow
+          tall
           label="Messages Finly misread"
           description="Up to 10, names and numbers hidden, dates kept"
           value={sections.shapes}
           onValueChange={toggle('shapes')}
         />
         <ToggleRow
+          tall
           label="Help improve detection"
           description="Up to 300 you reviewed and what you did, names and numbers hidden, dates kept"
           value={sections.labelled}

@@ -24,13 +24,14 @@ import { softDeleteExpense } from '@/db/repositories/expenses';
 import type { ExpenseListItem } from '@/db/repositories/expenses';
 import { useAction } from '@/db/use-action';
 import { feedRowOffsets, flattenGroups, type FeedRow } from '@/domain/feed';
-import { addPeriods, currentPeriod, isPeriodKey, periodsBetween } from '@/domain/period';
+import { addPeriods, isPeriodKey, periodsBetween } from '@/domain/period';
 import { isBudgetScope } from '@/domain/spend';
 import { useReviewSummary } from '@/features/capture/hooks';
 import { useAccounts, useCategories, useCategoriesByUse } from '@/features/catalog/hooks';
 import { offerExpenseUndo } from '@/features/expenses/delete-undo';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
+import { useCurrentPeriod } from '@/features/clock/hooks';
 
 /** One page of the feed. The list asks for more as it reaches the end. */
 const PAGE_SIZE = 60;
@@ -75,6 +76,7 @@ export default function TransactionsScreen() {
    * Everything else is reset, so the list is exactly the expenses behind the
    * figure that was tapped. Anything malformed is ignored rather than refused.
    */
+  const thisPeriod = useCurrentPeriod();
   const params = useLocalSearchParams<{
     scope?: string | string[];
     period?: string | string[];
@@ -91,7 +93,7 @@ export default function TransactionsScreen() {
     /* Empty for a month that has not happened yet, which leaves -1. */
     const back =
       requestedPeriod !== undefined && isPeriodKey(requestedPeriod)
-        ? periodsBetween(requestedPeriod, currentPeriod()).length - 1
+        ? periodsBetween(requestedPeriod, thisPeriod).length - 1
         : -1;
 
     setAppliedAt(requestedAt);
@@ -120,7 +122,7 @@ export default function TransactionsScreen() {
   /* The same read as Home's card, so the two never show different numbers. */
   const waiting = useReviewSummary().data?.count ?? 0;
 
-  const period = monthsBack === null ? undefined : addPeriods(currentPeriod(), -monthsBack);
+  const period = monthsBack === null ? undefined : addPeriods(thisPeriod, -monthsBack);
 
   const feed = useExpenseFeed(
     {

@@ -28,26 +28,32 @@ function AccountGroup({
   if (accounts.length === 0) return null;
 
   return (
-    <GroupCard heading={heading}>
-      {accounts.map((account) => (
-        <SettingsRow
-          key={account.id}
-          label={account.name}
-          accessibilityLabel={`${account.name}${account.last4 === null ? '' : `, ending ${account.last4}`}, see transactions`}
-          onPress={() => onOpen(account.id)}
-          /* Given even when empty: it takes the chevron's place. */
-          trailing={
-            <View>
-              {account.last4 !== null && (
-                <Typography type="body" weight="semibold">
-                  {`••${account.last4}`}
-                </Typography>
-              )}
-            </View>
-          }
-        />
-      ))}
-    </GroupCard>
+    /* Spaced as the credit cards are. */
+    <View className="gap-2.5">
+      <View className="pt-1.5">
+        <SectionHeader label={heading} />
+      </View>
+      <GroupCard>
+        {accounts.map((account) => (
+          <SettingsRow
+            key={account.id}
+            label={account.name}
+            accessibilityLabel={`${account.name}${account.last4 === null ? '' : `, ending ${account.last4}`}, see transactions`}
+            onPress={() => onOpen(account.id)}
+            /* Given even when empty: it takes the chevron's place. */
+            trailing={
+              <View>
+                {account.last4 !== null && (
+                  <Typography type="body" weight="semibold">
+                    {`••${account.last4}`}
+                  </Typography>
+                )}
+              </View>
+            }
+          />
+        ))}
+      </GroupCard>
+    </View>
   );
 }
 
@@ -66,7 +72,7 @@ export default function AccountsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
-        contentContainerClassName="gap-2.5 px-5 pt-2 pb-6"
+        contentContainerClassName="gap-2.5 px-5 pb-6"
         showsVerticalScrollIndicator={false}>
         <ScreenHeader
           title="Accounts"

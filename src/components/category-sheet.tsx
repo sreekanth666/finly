@@ -55,35 +55,41 @@ function CategoryList({
         autoCorrect={false}
       />
 
-      {rows.map((pair) => (
-        <View key={pair[0]!.id} className="flex-row gap-2">
-          {pair.map((category) => {
-            const isSelected = category.id === selectedId;
-            return (
-              <Pressable
-                key={category.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-                onPress={() => onSelect(category.id)}
-                className={`min-h-[52px] flex-1 flex-row items-center gap-3 rounded-[18px] px-3.5 py-2 active:opacity-60 ${isSelected ? 'bg-accent' : 'bg-surface'}`}>
-                <Icon
-                  icon={iconFor(category.icon)}
-                  color={isSelected ? 'accent-foreground' : 'foreground'}
-                  size={22}
-                />
-                <Typography
-                  type="body"
-                  weight="semibold"
-                  className={`flex-1 ${isSelected ? 'text-accent-foreground' : 'text-foreground'}`}
-                  numberOfLines={2}>
-                  {category.name}
-                </Typography>
-              </Pressable>
-            );
-          })}
-          {pair.length === 1 && <View className="flex-1" />}
+      {/* Its own box for the 8 between rows; none when empty, or the sheet's
+          gap would be drawn twice. */}
+      {rows.length > 0 && (
+        <View className="gap-2">
+          {rows.map((pair) => (
+            <View key={pair[0]!.id} className="flex-row gap-2">
+              {pair.map((category) => {
+                const isSelected = category.id === selectedId;
+                return (
+                  <Pressable
+                    key={category.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
+                    onPress={() => onSelect(category.id)}
+                    className={`min-h-[52px] flex-1 flex-row items-center gap-3 rounded-[18px] px-3.5 py-2 active:opacity-60 ${isSelected ? 'bg-accent' : 'bg-surface'}`}>
+                    <Icon
+                      icon={iconFor(category.icon)}
+                      color={isSelected ? 'accent-foreground' : 'foreground'}
+                      size={22}
+                    />
+                    <Typography
+                      type="body"
+                      weight="semibold"
+                      className={`flex-1 ${isSelected ? 'text-accent-foreground' : 'text-foreground'}`}
+                      numberOfLines={2}>
+                      {category.name}
+                    </Typography>
+                  </Pressable>
+                );
+              })}
+              {pair.length === 1 && <View className="flex-1" />}
+            </View>
+          ))}
         </View>
-      ))}
+      )}
 
       {matches.length === 0 && trimmed !== '' && (
         <Typography className="type-body-sm text-center text-muted">

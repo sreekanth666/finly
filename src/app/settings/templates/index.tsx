@@ -99,7 +99,7 @@ export default function TemplatesScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="px-5 pt-2">
+      <View className="px-5">
         <ScreenHeader
           title="Formats you taught"
           onBack={() => router.back()}

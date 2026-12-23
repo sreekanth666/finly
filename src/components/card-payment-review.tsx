@@ -17,6 +17,7 @@ import type { AccountRow } from '@/db/schema';
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor } from '@/domain/money';
 import { formatDayLabel } from '@/domain/period';
+import { accountDetail } from '@/features/accounts/presentation';
 import { useRecordCardPayment, useResolveCandidate } from '@/features/capture/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
@@ -65,7 +66,7 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
   const amountMinor = candidate.amountMinor ?? entryToMinor(entry);
   const fromOptions = accounts
     .filter((account) => !account.isArchived && account.id !== cardId)
-    .map(({ id, name, last4 }) => ({ id, name, detail: last4 ? `••${last4}` : undefined }));
+    .map((account) => ({ id: account.id, name: account.name, detail: accountDetail(account) }));
 
   const recordIt = async () => {
     if (cardId === null || amountMinor <= 0) return;
@@ -182,7 +183,7 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
         isOpen={picking === 'card'}
         onOpenChange={(isOpen) => !isOpen && setPicking(null)}
         title="Card paid"
-        accounts={cards.map(({ id, name, last4 }) => ({ id, name, detail: last4 ? `••${last4}` : undefined }))}
+        accounts={cards.map((card) => ({ id: card.id, name: card.name, detail: accountDetail(card) }))}
         selectedId={cardId}
         onSelect={setCardId}
       />

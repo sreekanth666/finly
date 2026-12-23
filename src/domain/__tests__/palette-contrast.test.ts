@@ -111,7 +111,6 @@ const EXCEPTIONS: Record<Theme, Record<string, number>> = {
   },
   dark: {
     'accent-foreground on swatch-warning': 2.91,
-    'swatch-accent on background': 2.32,
   },
 };
 

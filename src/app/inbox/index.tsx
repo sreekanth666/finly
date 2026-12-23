@@ -12,6 +12,7 @@ import { ErrorState } from '@/components/error-state';
 import { IconButton } from '@/components/icon-button';
 import { InboxEmpty } from '@/components/inbox-empty';
 import { InboxLinks } from '@/components/inbox-links';
+import { NewCategorySheet } from '@/components/new-category-sheet';
 import { planFor, withPicks, type Picks, type PlanContext } from '@/components/inbox-plan';
 import { SafeAreaView } from '@/components/safe-area-view';
 import { ScreenHeader } from '@/components/screen-header';
@@ -20,7 +21,7 @@ import type { CandidateSummary } from '@/db/repositories/captures';
 import { formatMinor, getActiveCurrency } from '@/domain/money';
 import { formatClock, formatDayLabel } from '@/domain/period';
 import { batchPrompt, INBOX_SECTIONS, splitForAdd, type BatchPrompt, type InboxSection } from '@/domain/txn-detect';
-import { ACCOUNT_TYPE_LABELS } from '@/features/accounts/presentation';
+import { accountDetail } from '@/features/accounts/presentation';
 import {
   useAddCandidates,
   useCaptureEnabled,
@@ -53,6 +54,9 @@ type Undoable = { ids: string[]; message: string; action: 'restore' | 'unconfirm
 
 /** A card's add that still needs something chosen. */
 type Flow = { id: string; step: 'account' | 'category'; picks: Picks };
+
+/** The card waiting on a category that is still being made. */
+type Creating = Pick<Flow, 'id' | 'picks'> & { name: string };
 
 const EMPTY: readonly InboxCandidate[] = [];
 
@@ -99,6 +103,8 @@ export default function InboxScreen() {
   const [selecting, setSelecting] = useState(false);
   const [marks, setMarks] = useState<ReadonlySet<string>>(() => new Set());
   const [flow, setFlow] = useState<Flow | null>(null);
+  /* Kept apart from `flow`, which ends when the category sheet closes. */
+  const [creating, setCreating] = useState<Creating | null>(null);
 
   const data = inbox.data;
   /* The pills depend on rules and catalog, so nothing is drawn until they are in. */
@@ -335,7 +341,7 @@ export default function InboxScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="px-5 pt-2">
+      <View className="px-5">
         {isSelecting ? (
           <View className="min-h-12 flex-row items-center gap-1">
             <IconButton icon={X} label="Stop marking" onPress={stopSelecting} className="-ml-3" />
@@ -519,9 +525,7 @@ export default function InboxScreen() {
         accounts={openAccounts.map((account) => ({
           id: account.id,
           name: account.name,
-          detail: account.last4
-            ? `${ACCOUNT_TYPE_LABELS[account.type]} ••${account.last4}`
-            : ACCOUNT_TYPE_LABELS[account.type],
+          detail: accountDetail(account),
         }))}
         selectedId={null}
         onSelect={(accountId) => {
@@ -542,6 +546,21 @@ export default function InboxScreen() {
           if (flow === null || flowCandidate === null || category === undefined) return;
           const { id, name, icon, colorToken } = category;
           proceed(flow.id, { ...flow.picks, category: { id, name, icon, colorToken } });
+        }}
+        onCreate={(name) => {
+          if (flow !== null) setCreating({ id: flow.id, picks: flow.picks, name });
+        }}
+      />
+      <NewCategorySheet
+        isOpen={creating !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setCreating(null);
+        }}
+        initialName={creating?.name}
+        onCreated={(id, made) => {
+          if (creating === null) return;
+          /* The row is not in the list yet; only its id is written. */
+          proceed(creating.id, { ...creating.picks, category: { id, ...made, colorToken: 'muted' } });
         }}
       />
     </SafeAreaView>

@@ -83,8 +83,9 @@ export function MonthPickerSheet({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       title="Choose a month"
+      roomy
       subtitle={subtitleFor(periods, now, nameOf)}>
-      <View className="gap-2.5 pt-1.5">
+      <View className="gap-2.5">
         {rows.map((row) => {
           const isSelected = row.period === selected;
           const name = nameOf(row.period);

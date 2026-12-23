@@ -11,20 +11,23 @@ export function SettingsScreenFrame({
   title,
   children,
   contentClassName = 'gap-3.5',
+  topClassName = 'pt-3',
 }: {
   title: string;
   children: ReactNode;
   /** The gap between cards, which the boards vary. */
   contentClassName?: string;
+  /** The space under the header, likewise. */
+  topClassName?: string;
 }) {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="px-5 pt-2">
+      <View className="px-5">
         <ScreenHeader title={title} onBack={() => router.back()} />
       </View>
 
       <ScrollView
-        contentContainerClassName={`px-5 pb-8 pt-3 ${contentClassName}`}
+        contentContainerClassName={`px-5 pb-8 ${topClassName} ${contentClassName}`}
         showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>

@@ -21,7 +21,6 @@ const FIRST_CATEGORIES = 5;
 const FIRST_ACCOUNTS = 3;
 
 const SCOPE_OPTIONS: ChipOption<string>[] = [
-  { id: 'all', label: 'All' },
   { id: 'budget', label: 'In budget' },
   { id: 'off-budget', label: 'Outside budget' },
 ];
@@ -76,6 +75,7 @@ export function TransactionFilters({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       title="Filter"
+      roomy
       size="85%"
       showClose={false}
       action={{
@@ -139,7 +139,7 @@ function FilterBody({
           more={
             isAll || shown.length === options.length
               ? undefined
-              : { label: 'More', onPress: () => setExpanded((open) => [...open, id]) }
+              : { label: 'More', tone: 'surface', onPress: () => setExpanded((open) => [...open, id]) }
           }
           accessibilityLabel={heading}
         />
@@ -169,8 +169,11 @@ function FilterBody({
         <ChipWrap
           tone="surface"
           options={SCOPE_OPTIONS}
-          selectedId={budgetScope ?? 'all'}
-          onSelect={(next) => onChange({ budgetScope: isBudgetScope(next) ? next : null })}
+          selectedId={budgetScope}
+          /* Tapping the chosen one clears it, as in the sections above. */
+          onSelect={(next) =>
+            onChange({ budgetScope: next !== budgetScope && isBudgetScope(next) ? next : null })
+          }
           accessibilityLabel="Budget"
         />
       </Section>

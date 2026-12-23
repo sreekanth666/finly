@@ -14,7 +14,6 @@ import { setProfileName } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
 import { formatPeriodLong } from '@/domain/period';
 import { useProfileName, useProfileSummary } from '@/features/profile/hooks';
-import { useNavigateOnce } from '@/features/navigation/hooks';
 
 const plural = (count: number, one: string, many: string) =>
   `${count} ${count === 1 ? one : many}`;
@@ -28,9 +27,6 @@ const plural = (count: number, one: string, many: string) =>
  * onboarding can be changed by whoever answered it.
  */
 export default function ProfileScreen() {
-  /* One push per press: the row stays tappable for the whole transition. */
-  const navigate = useNavigateOnce();
-
   const stored = useProfileName();
   const summary = useProfileSummary();
   const save = useAction(setProfileName);
@@ -111,10 +107,6 @@ export default function ProfileScreen() {
           }
         />
         <SettingsRow label="Spending in" value={summary.data?.currency.code ?? '—'} />
-      </GroupCard>
-
-      <GroupCard>
-        <SettingsRow label="Settings" onPress={() => navigate('/settings')} />
       </GroupCard>
     </FormScreen>
   );

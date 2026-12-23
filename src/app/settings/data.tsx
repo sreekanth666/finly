@@ -73,7 +73,7 @@ export default function DataTransferScreen() {
   const failure = backup.errorMessage ?? csv.errorMessage ?? restore.errorMessage;
 
   return (
-    <SettingsScreenFrame title="Backup and import" contentClassName="gap-4">
+    <SettingsScreenFrame title="Backup and import" contentClassName="gap-4" topClassName="pt-4">
       {/* The one risk with no server behind it: §10 puts device loss first. */}
       <View className="gap-5 rounded-[28px] bg-hero px-[22px] pb-[22px] pt-6">
         <View className="gap-2">

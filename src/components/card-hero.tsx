@@ -52,7 +52,6 @@ function DateCell({
           <Typography type="body" className="text-hero-foreground">
             {formatStatementDate(at)}
           </Typography>
-          <Typography className="type-caption text-hero-muted">{inDays(days)}</Typography>
         </View>
       )}
     </View>

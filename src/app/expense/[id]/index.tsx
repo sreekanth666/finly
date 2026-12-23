@@ -14,6 +14,7 @@ import { ConvertToCardPaymentSheet } from '@/components/convert-to-card-payment-
 import { NoteRow, useNoteEditor } from '@/components/expense-detail-note';
 import { SettlementsCard } from '@/components/expense-detail-settlements';
 import { GroupCard } from '@/components/group-card';
+import { NewCategorySheet } from '@/components/new-category-sheet';
 import { NotFound } from '@/components/not-found';
 import { SafeAreaView } from '@/components/safe-area-view';
 import { ScreenHeader } from '@/components/screen-header';
@@ -27,7 +28,7 @@ import { useAction, useSubmitOnce } from '@/db/use-action';
 import { formatMinor, speakMinor } from '@/domain/money';
 import { formatClock, formatDayLabel } from '@/domain/period';
 import { summariseSettlements } from '@/domain/settlement';
-import { ACCOUNT_TYPE_LABELS } from '@/features/accounts/presentation';
+import { accountDetail } from '@/features/accounts/presentation';
 import { offerExpenseUndo } from '@/features/expenses/delete-undo';
 import { useAccounts, useCategoriesByUse } from '@/features/catalog/hooks';
 import { useExpenseDetail, useUpdateExpenseFields } from '@/features/expenses/hooks';
@@ -53,6 +54,8 @@ export default function ExpenseDetailScreen() {
   const [isConvertOpen, setIsConvertOpen] = useState(false);
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
+  const [isNewCategoryOpen, setIsNewCategoryOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
   /* Deleted, and on the way out: not the moment to say it can't be found. */
   const [isLeaving, setIsLeaving] = useState(false);
   const convert = useAction(convertExpenseToCardPayment);
@@ -126,7 +129,7 @@ export default function ExpenseDetailScreen() {
   }
 
   const header = (actions?: React.ReactNode) => (
-    <View className="px-5 pt-2">
+    <View className="px-5">
       <ScreenHeader
         variant="pushed"
         onBack={() => router.back()}
@@ -374,6 +377,18 @@ export default function ExpenseDetailScreen() {
         onSelect={(categoryId) => {
           if (categoryId !== expense.category?.id) void fields.run(expense.id, { categoryId });
         }}
+        onCreate={(name) => {
+          setNewCategoryName(name);
+          setIsNewCategoryOpen(true);
+        }}
+      />
+      <NewCategorySheet
+        isOpen={isNewCategoryOpen}
+        onOpenChange={setIsNewCategoryOpen}
+        initialName={newCategoryName}
+        onCreated={(categoryId) => {
+          if (categoryId !== expense.category?.id) void fields.run(expense.id, { categoryId });
+        }}
       />
 
       <AccountSheet
@@ -382,7 +397,7 @@ export default function ExpenseDetailScreen() {
         accounts={liveAccounts.map((account) => ({
           id: account.id,
           name: account.name,
-          detail: `${ACCOUNT_TYPE_LABELS[account.type]}${account.last4 ? ` ••${account.last4}` : ''}`,
+          detail: accountDetail(account),
         }))}
         selectedId={expense.account?.id ?? null}
         onSelect={(accountId) => {

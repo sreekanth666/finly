@@ -16,8 +16,11 @@ import { useCreateCategory } from '@/features/catalog/hooks';
 export type NewCategorySheetProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  /** The category to select — new, or the existing one the name already named. */
-  onCreated: (id: string) => void;
+  /**
+   * The category to select — new, or the existing one the name already named.
+   * `made` is what was asked for, for a caller that cannot wait for the query.
+   */
+  onCreated: (id: string, made: { name: string; icon: string }) => void;
   /** What was already typed while looking for it. */
   initialName?: string;
 };
@@ -65,7 +68,7 @@ function Fields({
     const outcome = await create.run(name.trim(), icon);
     if (!outcome.ok) return;
 
-    onCreated(outcome.value.id);
+    onCreated(outcome.value.id, { name: name.trim(), icon });
     onOpenChange(false);
   };
 

@@ -15,7 +15,7 @@ import type { AccountRow } from '@/db/schema';
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor, formatMinor, type Minor } from '@/domain/money';
 import { formatDayLabel, startOfLocalDay } from '@/domain/period';
-import { ACCOUNT_TYPE_LABELS } from '@/features/accounts/presentation';
+import { accountDetail } from '@/features/accounts/presentation';
 
 type DayChoice = 'today' | 'yesterday' | 'other';
 
@@ -169,7 +169,7 @@ function SettlementForm({
           ...liveAccounts.map((account) => ({
             id: account.id,
             name: account.name,
-            detail: ACCOUNT_TYPE_LABELS[account.type],
+            detail: accountDetail(account),
           })),
         ]}
         selectedId={accountId ?? NOT_RECORDED.id}

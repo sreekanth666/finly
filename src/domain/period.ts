@@ -226,11 +226,15 @@ export function formatDateLong(ms: number): string {
   return `${WEEKDAYS_SHORT[date.getDay()]}, ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()}`;
 }
 
+/** '3:02 pm', from an hour of 0–23 and a minute. */
+export function formatHourMinute(hour: number, minute: number): string {
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${pad2(minute)} ${hour < 12 ? 'am' : 'pm'}`;
+}
+
 /** '3:02 pm', as screens show a time. */
 export function formatClock(ms: number): string {
   const date = new Date(ms);
-  const hours = date.getHours();
-  return `${hours % 12 === 0 ? 12 : hours % 12}:${pad2(date.getMinutes())} ${hours < 12 ? 'am' : 'pm'}`;
+  return formatHourMinute(date.getHours(), date.getMinutes());
 }
 
 /** '15:02', 24-hour, as a saved bank message is stamped. */

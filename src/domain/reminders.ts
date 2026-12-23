@@ -14,7 +14,7 @@
  * adding 24 hours to the last one.
  */
 
-import { dayKey, daysBetween } from './period';
+import { dayKey, daysBetween, formatHourMinute } from './period';
 
 export type ReminderTime = { hour: number; minute: number };
 
@@ -70,8 +70,13 @@ export function parseReminderTime(value: string | null): ReminderTime {
 
 const pad2 = (value: number) => String(value).padStart(2, '0');
 
+/** The stored form, `HH:mm`. Screens show `displayReminderTime`. */
 export const formatReminderTime = ({ hour, minute }: ReminderTime): string =>
   `${pad2(hour)}:${pad2(minute)}`;
+
+/** '9:00 pm', as screens show it. */
+export const displayReminderTime = ({ hour, minute }: ReminderTime): string =>
+  formatHourMinute(hour, minute);
 
 /**
  * A fixed local date to count days from. Counting calendar days from it gives

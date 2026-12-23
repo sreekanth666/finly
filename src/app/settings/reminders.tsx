@@ -9,7 +9,7 @@ import { GroupCard } from '@/components/group-card';
 import { SettingsRow } from '@/components/settings-row';
 import { SettingsScreenFrame } from '@/components/settings-screen';
 import { ToggleRow } from '@/components/toggle';
-import { formatReminderTime, REMINDER_DAYS, type ReminderTime } from '@/domain/reminders';
+import { displayReminderTime, REMINDER_DAYS, type ReminderTime } from '@/domain/reminders';
 import {
   useReminderPermission,
   useReminderSettings,
@@ -109,8 +109,8 @@ export default function RemindersSettingsScreen() {
             ) : (
               <SettingsRow
                 label="Time"
-                value={formatReminderTime(time)}
-                accessibilityLabel={`Reminder time, ${formatReminderTime(time)}. Change`}
+                value={displayReminderTime(time)}
+                accessibilityLabel={`Reminder time, ${displayReminderTime(time)}. Change`}
                 onPress={() => setIsPickerOpen(true)}
               />
             ))}
@@ -121,7 +121,7 @@ export default function RemindersSettingsScreen() {
         <DateTimePicker
           value={dateAt(time)}
           mode="time"
-          is24Hour
+          is24Hour={false}
           accentColor={accentColor}
           onValueChange={(_event, date) => {
             setIsPickerOpen(false);

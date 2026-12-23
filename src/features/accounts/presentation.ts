@@ -18,6 +18,10 @@ export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   wallet: 'Wallet',
 };
 
+/** The line under a name in the account picker: "Credit card ••0194". */
+export const accountDetail = ({ type, last4 }: { type: AccountType; last4: string | null }) =>
+  last4 ? `${ACCOUNT_TYPE_LABELS[type]} ••${last4}` : ACCOUNT_TYPE_LABELS[type];
+
 export const ACCOUNT_TYPE_ICONS: Record<AccountType, LucideIcon> = {
   credit_card: CreditCard,
   bank: Landmark,

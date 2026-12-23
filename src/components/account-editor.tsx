@@ -113,7 +113,7 @@ export function AccountEditor({
     <FormScreen
       title={title}
       onClose={onClose}
-      contentContainerClassName="gap-4 px-5 pt-2 pb-6"
+      contentContainerClassName="gap-4 px-5 pt-4 pb-6"
       footer={
         <>
           {errorMessage !== null && (

@@ -174,7 +174,7 @@ export default function CaptureSettingsScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="px-5 pt-2">
+      <View className="px-5">
         <ScreenHeader title="Payment detection" onBack={() => router.back()} />
       </View>
 

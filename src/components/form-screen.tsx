@@ -92,7 +92,7 @@ export function FormScreen({
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       {header ?? (
-        <View className="px-5 pt-2">
+        <View className="px-5">
           <ScreenHeader
             variant="pushed"
             title={title}

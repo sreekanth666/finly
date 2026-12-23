@@ -99,7 +99,7 @@ export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: Da
           {WEEKDAYS.map((day) => (
             <Typography
               key={day}
-              className="type-caption flex-1 text-center text-muted"
+              className="type-weekday flex-1 text-center text-muted"
               maxFontSizeMultiplier={1.2}>
               {day}
             </Typography>
@@ -128,15 +128,13 @@ export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: Da
                   }}
                   className={`min-h-[46px] flex-1 items-center justify-center rounded-full active:opacity-60 ${isChosen ? 'bg-accent' : ''}`}>
                   <Typography
-                    type="body"
-                    weight="semibold"
-                    className={
+                    className={`type-day ${
                       isChosen
                         ? 'text-accent-foreground'
                         : isFuture
                           ? 'text-control-off'
                           : 'text-foreground'
-                    }
+                    }`}
                     maxFontSizeMultiplier={1.3}>
                     {day}
                   </Typography>

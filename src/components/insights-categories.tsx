@@ -67,7 +67,9 @@ export function InsightsCategories({ top, onOpen }: InsightsCategoriesProps) {
   const total = sumMinor(lines.map((line) => line.amountMinor));
 
   return (
-    <InsightsCard title={hasBoth ? undefined : scope === 'budget' ? 'In budget' : 'Outside budget'}>
+    <InsightsCard
+      variant="bars"
+      title={hasBoth ? undefined : scope === 'budget' ? 'In budget' : 'Outside budget'}>
       {/* As tall as the longer list, so switching moves nothing below it. */}
       <View
         className="gap-1"

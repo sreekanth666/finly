@@ -12,12 +12,17 @@ import { VERTICAL_ONLY_PAN } from './sheet-pan';
 const BARE_CONTAINER = { style: { padding: 0, paddingBottom: 0 } } as const;
 const AIR_BELOW = 24;
 
+/* The pickers sit tighter than Filter and the month list do. */
+const HEADER = { tight: 'px-5 pt-3.5 pb-3', roomy: 'px-5 pt-5 pb-[18px]' } as const;
+
 export type SheetProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   title: string;
   /** A muted line under the title. */
   subtitle?: string;
+  /** More air above the title and under it: Filter and the month list. */
+  roomy?: boolean;
   /** A text button at the end of the title row: "Clear". */
   action?: { label: string; onPress: () => void };
   /** The X. Turn off where `action` takes its place. */
@@ -54,6 +59,7 @@ export function Sheet({
   onOpenChange,
   title,
   subtitle,
+  roomy = false,
   action,
   showClose = true,
   headerTrailing,
@@ -79,14 +85,21 @@ export function Sheet({
   const bottom = insets.bottom + AIR_BELOW;
 
   const header = (
-    <View className="px-5 pt-3 pb-3">
+    <View className={roomy ? HEADER.roomy : HEADER.tight}>
       <View className="min-h-12 flex-row items-center gap-1">
-        <BottomSheet.Title
-          className="type-title-sheet flex-1 text-foreground"
-          numberOfLines={2}
-          adjustsFontSizeToFit>
-          {title}
-        </BottomSheet.Title>
+        {/* One column, so the subtitle sits right under the title rather than
+            under the buttons beside it. */}
+        <View className="flex-1">
+          <BottomSheet.Title
+            className="type-title-sheet text-foreground"
+            numberOfLines={2}
+            adjustsFontSizeToFit>
+            {title}
+          </BottomSheet.Title>
+          {subtitle !== undefined && (
+            <Typography className="type-body text-muted">{subtitle}</Typography>
+          )}
+        </View>
         {headerTrailing}
         {action !== undefined && (
           <Pressable
@@ -100,14 +113,13 @@ export function Sheet({
           <IconButton icon={X} label="Close" onPress={() => onOpenChange(false)} className="-mr-3" />
         )}
       </View>
-      {subtitle !== undefined && <Typography className="type-body text-muted">{subtitle}</Typography>}
     </View>
   );
 
   const body = isAuto ? (
     <View>
       {header}
-      <View className="gap-3 px-5" style={{ paddingBottom: footer === undefined ? bottom : 12 }}>
+      <View className="gap-3 px-5" style={{ paddingBottom: footer === undefined ? bottom : roomy ? 14 : 12 }}>
         {children}
       </View>
       {footer !== undefined && (
@@ -122,7 +134,7 @@ export function Sheet({
       <BottomSheetScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-        <View className="gap-3 px-5" style={{ paddingBottom: footer === undefined ? bottom : 12 }}>
+        <View className="gap-3 px-5" style={{ paddingBottom: footer === undefined ? bottom : roomy ? 14 : 12 }}>
           {children}
         </View>
       </BottomSheetScrollView>

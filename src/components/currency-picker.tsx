@@ -50,7 +50,7 @@ export function CurrencyPicker({ selected, onSelect }: CurrencyPickerProps) {
               </Typography>
             </View>
 
-            {isSelected && <Icon icon={Check} color="link" size={20} />}
+            {isSelected && <Icon icon={Check} color="link" size={24} strokeWidth={2.4} />}
           </Pressable>
         );
       })}

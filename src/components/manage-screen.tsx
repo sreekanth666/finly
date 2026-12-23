@@ -84,7 +84,7 @@ export function ManageScreen({
         title={title}
         onClose={() => router.back()}
         /* Deep bottom padding so the undo toast never covers the last row. */
-        contentContainerClassName="gap-3.5 px-5 pt-2 pb-28">
+        contentContainerClassName="gap-3.5 px-5 pt-3.5 pb-28">
         {error !== null ? (
           <ErrorState error={error} onRetry={onRetry} />
         ) : rows.length > 0 ? (

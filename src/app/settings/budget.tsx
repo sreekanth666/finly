@@ -126,7 +126,7 @@ export default function BudgetSettingsScreen() {
     <FormScreen
       title="Monthly budget"
       onClose={() => router.back()}
-      contentContainerClassName="gap-4 px-5 pb-8 pt-3"
+      contentContainerClassName="gap-4 px-5 pb-8 pt-4"
       footer={
         isChanged || save.errorMessage !== null ? (
           <>

@@ -174,7 +174,7 @@ export default function ImportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="gap-3 px-5 pb-3 pt-2">
+      <View className="gap-3 px-5 pb-3">
         <ScreenHeader
           title="Import a spreadsheet"
           onBack={close}
@@ -414,7 +414,7 @@ export default function ImportScreen() {
       <View className="flex-row gap-3 px-5 py-3">
         {step > 0 && step < 3 && (
           <View className="flex-1">
-            <Button tone="secondary" label="Back" onPress={() => setStep((s) => s - 1)} />
+            <Button tone="secondary" size="lg" label="Back" onPress={() => setStep((s) => s - 1)} />
           </View>
         )}
 

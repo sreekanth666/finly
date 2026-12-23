@@ -52,6 +52,8 @@ export type ToggleRowProps = {
    * `GroupCard`, which supplies the fill and padding.
    */
   card?: boolean;
+  /** The 66 row of Contact, whose descriptions run longer. */
+  tall?: boolean;
   accessibilityLabel?: string;
 };
 
@@ -63,6 +65,7 @@ export function ToggleRow({
   onValueChange,
   isDisabled = false,
   card = false,
+  tall = false,
   accessibilityLabel,
 }: ToggleRowProps) {
   return (
@@ -74,7 +77,7 @@ export function ToggleRow({
       accessibilityState={{ checked: value, disabled: isDisabled }}
       disabled={isDisabled}
       onPress={() => onValueChange(!value)}
-      className={`min-h-[60px] flex-row items-center justify-between gap-3 py-2 ${card ? 'rounded-[20px] bg-surface pr-4 pl-[18px]' : ''} ${isDisabled ? 'opacity-40' : ''}`}>
+      className={`${tall ? 'min-h-[66px]' : 'min-h-[60px]'} flex-row items-center justify-between gap-3 py-2 ${card ? 'rounded-[20px] bg-surface pr-4 pl-[18px]' : ''} ${isDisabled ? 'opacity-40' : ''}`}>
       <View className="flex-1">
         <Typography type="body" weight="medium">
           {label}

@@ -1,6 +1,7 @@
 import { dayKey } from '@/domain/period';
 import {
   DEFAULT_REMINDER_TIME,
+  displayReminderTime,
   formatReminderTime,
   parseReminderTime,
   planReminders,
@@ -38,6 +39,15 @@ describe('parseReminderTime', () => {
       hour: 18,
       minute: 30,
     });
+  });
+});
+
+describe('displayReminderTime', () => {
+  it('reads on a 12-hour clock, with midnight and noon as 12', () => {
+    expect(displayReminderTime({ hour: 0, minute: 0 })).toBe('12:00 am');
+    expect(displayReminderTime({ hour: 12, minute: 0 })).toBe('12:00 pm');
+    expect(displayReminderTime(NINE_PM)).toBe('9:00 pm');
+    expect(displayReminderTime({ hour: 7, minute: 5 })).toBe('7:05 am');
   });
 });
 

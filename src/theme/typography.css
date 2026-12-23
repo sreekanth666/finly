@@ -103,11 +103,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The main figure on Budget and Card. */
+/* The main figure on Card. */
 .type-figure-md {
   font-family: var(--font-figure);
   font-size: 3.75rem;
-  line-height: 4rem;
+  line-height: 3.75rem;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
@@ -187,6 +187,19 @@
   font-family: var(--font-normal);
   font-size: 1.0625rem;
   line-height: 1.375rem;
+}
+
+/* The date picker: day numbers, and the weekday row over them. */
+.type-day {
+  font-family: var(--font-semibold);
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+}
+
+.type-weekday {
+  font-family: var(--font-normal);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
 }
 
 /* Bottom bar labels. */

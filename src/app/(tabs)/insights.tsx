@@ -21,12 +21,13 @@ import { InsightsRepeats } from '@/components/insights-repeats';
 import { MonthPickerSheet } from '@/components/month-picker-sheet';
 import { SafeAreaView } from '@/components/safe-area-view';
 import { ScreenHeader } from '@/components/screen-header';
-import { currentPeriod, isPeriodKey, type PeriodKey } from '@/domain/period';
+import { isPeriodKey, type PeriodKey } from '@/domain/period';
 import type { BudgetScope } from '@/domain/spend';
 import { useCardStandings } from '@/features/accounts/hooks';
 import { useBudgetHistory } from '@/features/budget/hooks';
 import { useInsightsMore, useInsightsTop } from '@/features/insights/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
+import { useCurrentPeriod } from '@/features/clock/hooks';
 
 const firstParam = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
@@ -64,6 +65,7 @@ export default function InsightsScreen() {
    * every tap, which lets the same month re-apply after another was picked. A
    * malformed period is ignored.
    */
+  const thisPeriod = useCurrentPeriod();
   const params = useLocalSearchParams<{
     period?: string | string[];
     at?: string | string[];
@@ -75,7 +77,7 @@ export default function InsightsScreen() {
     const requested = firstParam(params.period);
     setAppliedAt(requestedAt);
     if (requested !== undefined && isPeriodKey(requested)) {
-      setPicked(requested === currentPeriod() ? null : requested);
+      setPicked(requested === thisPeriod ? null : requested);
     }
   }
 
@@ -84,7 +86,7 @@ export default function InsightsScreen() {
     if (appliedAt !== undefined) scroll.current?.scrollTo({ y: 0, animated: false });
   }, [appliedAt]);
 
-  const period = picked ?? currentPeriod();
+  const period = picked ?? thisPeriod;
 
   const history = useBudgetHistory();
   const top = useInsightsTop(period);
@@ -113,7 +115,7 @@ export default function InsightsScreen() {
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
         ref={scroll}
-        contentContainerClassName="gap-3.5 px-5 pt-2 pb-6"
+        contentContainerClassName="gap-3.5 px-5 pb-6"
         showsVerticalScrollIndicator={false}>
         <ScreenHeader
           title="Insights"
@@ -209,7 +211,7 @@ export default function InsightsScreen() {
         onOpenChange={setIsPicking}
         periods={history.data ?? []}
         selected={period}
-        onSelect={(key) => setPicked(key === currentPeriod() ? null : key)}
+        onSelect={(key) => setPicked(key === thisPeriod ? null : key)}
       />
     </SafeAreaView>
   );

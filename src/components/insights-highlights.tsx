@@ -35,7 +35,9 @@ export function InsightsHighlights({
   const biggestLabel = biggest.scope === 'week' ? 'Biggest this week' : 'Biggest';
 
   return (
-    <InsightsCard title={hasBoth ? undefined : tab === 'biggest' ? biggestLabel : 'Most often'}>
+    <InsightsCard
+      variant="list"
+      title={hasBoth ? undefined : tab === 'biggest' ? biggestLabel : 'Most often'}>
       {hasBoth && (
         <Segmented
           on="card"

@@ -124,7 +124,7 @@ export default function CardScreen() {
       {/* The toast is placed against this box, so it clears the system bar. */}
       <View className="flex-1">
         <ScrollView
-          contentContainerClassName="gap-4 px-5 pt-2 pb-10"
+          contentContainerClassName="gap-4 px-5 pb-10"
           showsVerticalScrollIndicator={false}>
           <ScreenHeader
             title={account.name}

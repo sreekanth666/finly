@@ -4,18 +4,27 @@ import { Pressable, View } from 'react-native';
 
 import { CARD } from './shapes';
 
+/** Spacing per card. `list` rows carry their own height; `bars` ends on a bar. */
+const FRAMES = {
+  plain: 'gap-1.5 px-5 py-4',
+  bars: 'gap-1.5 px-5 pt-4 pb-3',
+  list: 'px-5 pt-4 pb-2',
+} as const;
+
 /** The frame every section on Insights sits in, with its heading row. */
 export function InsightsCard({
   title,
   trailing,
+  variant = 'plain',
   children,
 }: {
   title?: string;
   trailing?: string;
+  variant?: keyof typeof FRAMES;
   children: ReactNode;
 }) {
   return (
-    <View className={`gap-1.5 px-5 py-4 ${CARD}`}>
+    <View className={`${FRAMES[variant]} ${CARD}`}>
       {title !== undefined && (
         <View className="flex-row flex-wrap items-baseline justify-between gap-x-3">
           <Typography accessibilityRole="header" className="type-heading shrink">

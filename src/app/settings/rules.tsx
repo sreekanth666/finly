@@ -96,7 +96,7 @@ export default function RulesScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="gap-2 px-5 pb-3 pt-2">
+      <View className="gap-2 px-5 pb-3">
         <ScreenHeader
           title="Auto-fill rules"
           onBack={() => router.back()}
