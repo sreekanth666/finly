@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "finly",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.thecstudio.finly"
@@ -60,8 +60,8 @@
         "react-native-android-widget",
         {
           "fonts": [
-            "./assets/fonts/Inter-Bold.ttf",
-            "./assets/fonts/Inter-Medium.ttf"
+            "./assets/fonts/AnekLatinFigure-Bold.ttf",
+            "./assets/fonts/AnekLatin-Medium.ttf"
           ],
           "widgets": [
             {

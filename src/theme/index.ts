@@ -1,5 +1,5 @@
 /**
- * Typed access to the Zenith design tokens from JavaScript.
+ * Typed access to the Finly design tokens from JavaScript.
  *
  * Prefer Tailwind utilities (`className="bg-surface text-muted"`) wherever a
  * component accepts them. Use `useAppColor()` only for props that take a raw
@@ -15,16 +15,36 @@ import { useCSSVariable } from 'uniwind';
 
 /** Tokens defined by this app on top of HeroUI Native's semantic layer. */
 export type AppThemeColor =
+  | 'field-background'
+  | 'soft-foreground'
+  | 'sheet-border'
+  | 'control-off'
+  | 'hero'
+  | 'hero-foreground'
+  | 'hero-muted'
+  | 'hero-track'
+  | 'hero-today'
+  | 'hero-amber'
+  | 'hero-amber-text'
+  | 'amber'
+  | 'amber-foreground'
+  | 'amber-button-foreground'
+  | 'on-amber'
+  | 'bar-past'
+  | 'swatch-accent'
+  | 'swatch-warning'
+  | 'swatch-iris'
+  | 'swatch-income'
+  | 'swatch-danger'
   | 'iris'
   | 'iris-foreground'
   | 'iris-hover'
   | 'income'
   | 'expense'
-  /** The home card's ground, by budget health. */
   | 'health-good'
   | 'health-watch'
   | 'health-over'
-  /** Categorical chart series — see the palette note in tokens.css. */
+  /** Categorical chart series — see tokens.css. */
   | 'chart-1'
   | 'chart-2'
   | 'chart-3'
@@ -101,6 +121,12 @@ const STORED_COLOR_SET: ReadonlySet<string> = new Set(STORED_COLOR_TOKENS);
 export const isStoredColorToken = (token: string): token is StoredColorToken =>
   STORED_COLOR_SET.has(token);
 
-/** Resolves a stored token, falling back rather than throwing on an unknown one. */
-export const toAppColor = (token: string, fallback: AppColor = 'foreground'): AppColor =>
-  isStoredColorToken(token) ? token : fallback;
+/**
+ * Resolves a stored token, falling back rather than throwing on an unknown one.
+ * The result is for icons and text, so `accent` becomes `link`: the accent is a
+ * fill colour, and too dim to read as a glyph on a dark card.
+ */
+export const toAppColor = (token: string, fallback: AppColor = 'foreground'): AppColor => {
+  if (!isStoredColorToken(token)) return fallback;
+  return token === 'accent' ? 'link' : token;
+};

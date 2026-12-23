@@ -1,42 +1,240 @@
 /**
- * Zenith typography.
+ * Finly typography: Anek Latin, on the redesign's scale.
  *
  * HeroUI Native selects weight by FONT FAMILY, not `font-weight` — its
  * component CSS reads `--font-normal` / `--font-medium` / `--font-semibold` /
  * `--font-bold` (see heroui-native/lib/module/styles/components/text.css).
- * Those four are undefined by default, which is why everything fell back to the
- * system face. Pointing them at the Inter faces re-faces every HeroUI component
- * at once, and sidesteps React Native's usual weight-matching problems: each
- * weight is its own file, addressed by name.
+ * Each weight is its own static file (400 / 550 / 650 / 700), addressed by name.
  *
  * Consequence worth remembering: Tailwind's `font-bold` only sets
  * `font-weight`, which does nothing here. Use the classes below, or HeroUI's
  * `weight` prop, whenever text needs a weight.
  *
- * The families are registered natively by the expo-font config plugin in
- * app.json, so they need a dev build rather than a Metro reload.
+ * React Native can't be relied on for `font-stretch`, so the two narrowed
+ * widths are families of their own. Both hold only Latin-1, punctuation and
+ * currency symbols: use them for figures and fixed titles, never user text.
  */
 
 @theme {
-  --font-normal: 'Inter-Regular';
-  --font-medium: 'Inter-Medium';
-  --font-semibold: 'Inter-SemiBold';
-  --font-bold: 'Inter-Bold';
+  --font-normal: 'AnekLatin-Regular';
+  --font-medium: 'AnekLatin-Medium';
+  --font-semibold: 'AnekLatin-SemiBold';
+  --font-bold: 'AnekLatin-Bold';
 
-  /* Marketing headline and the wordmark's heavy treatment. */
-  --font-display: 'ArchivoBlack-Regular';
+  /* The onboarding headline. */
+  --font-display: 'AnekLatin-Bold';
+  /* Big money figures (width 88). */
+  --font-figure: 'AnekLatinFigure-Bold';
+  /* Tab titles (width 92). */
+  --font-title: 'AnekLatinTitle-Bold';
 
   /* Tailwind's own family utilities (`font-sans`, `font-mono`). */
   --font-sans: var(--font-normal);
 }
 
 /**
+ * HeroUI `Typography` types, moved onto the design's sizes and line heights.
+ * Only size, leading and tracking are overridden: setting a family here would
+ * come after HeroUI's weight classes and beat the `weight` prop.
+ */
+
+.text__root--type-h1 {
+  font-size: 2rem;
+  line-height: 2.375rem;
+  letter-spacing: 0;
+}
+
+.text__root--type-h2 {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  letter-spacing: 0;
+}
+
+.text__root--type-h3 {
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  letter-spacing: 0;
+}
+
+.text__root--type-h4 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  letter-spacing: 0;
+}
+
+.text__root--type-h5 {
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  letter-spacing: 0;
+}
+
+.text__root--type-h6 {
+  font-size: 1rem;
+  line-height: 1.375rem;
+  letter-spacing: 0;
+}
+
+.text__root--type-body {
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+.text__root--type-body-sm {
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+
+.text__root--type-body-xs {
+  font-size: 0.875rem;
+  line-height: 1.1875rem;
+}
+
+/**
  * App text styles. Written as plain classes the way HeroUI writes its own, so
  * uniwind compiles them for native, under a `type-` prefix so they can't
  * collide with Tailwind's own `text-*` utilities (`text-balance` is already
- * taken by text-wrap). Tabular figures keep digits from shifting as amounts
- * change.
+ * taken by text-wrap). Tabular figures keep digits in columns.
  */
+
+/* The main figure on Home and Add. */
+.type-figure {
+  font-family: var(--font-figure);
+  font-size: 4rem;
+  line-height: 4.375rem;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The main figure on Budget and Card. */
+.type-figure-md {
+  font-family: var(--font-figure);
+  font-size: 3.75rem;
+  line-height: 4rem;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A detected or backup total, one step under the figure. */
+.type-total {
+  font-family: var(--font-bold);
+  font-size: 2.125rem;
+  line-height: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tab titles. Fixed strings only (subset font). */
+.type-title-tab {
+  font-family: var(--font-title);
+  font-size: 2rem;
+  line-height: 2.375rem;
+}
+
+/* Sheet titles. */
+.type-title-sheet {
+  font-family: var(--font-bold);
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+}
+
+/* A sentence set large, as on Insights. */
+.type-headline {
+  font-family: var(--font-semibold);
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+}
+
+/* Pushed-screen titles. */
+.type-title {
+  font-family: var(--font-semibold);
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+}
+
+/* Card headings. */
+.type-heading-card {
+  font-family: var(--font-semibold);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+/* Section headings. */
+.type-heading {
+  font-family: var(--font-semibold);
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+.type-body {
+  font-family: var(--font-normal);
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+/* Secondary lines. */
+.type-body-sm {
+  font-family: var(--font-normal);
+  font-size: 0.9375rem;
+  line-height: 1.25rem;
+}
+
+/* Captions and hints. */
+.type-caption {
+  font-family: var(--font-normal);
+  font-size: 0.875rem;
+  line-height: 1.1875rem;
+}
+
+/* Text inside inputs. */
+.type-field {
+  font-family: var(--font-normal);
+  font-size: 1.0625rem;
+  line-height: 1.375rem;
+}
+
+/* Bottom bar labels. */
+.type-nav {
+  font-family: var(--font-medium);
+  font-size: 0.8125rem;
+  line-height: 1rem;
+}
+
+.type-nav-active {
+  font-family: var(--font-bold);
+  font-size: 0.8125rem;
+  line-height: 1rem;
+}
+
+/* The main (56px) button. */
+.type-cta {
+  font-family: var(--font-semibold);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+}
+
+/* Every other button. */
+.type-button {
+  font-family: var(--font-semibold);
+  font-size: 1rem;
+  line-height: 1.375rem;
+}
+
+/* Amounts in rows and columns. */
+.type-amount {
+  font-family: var(--font-semibold);
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A stronger amount, for card totals. */
+.type-amount-lg {
+  font-family: var(--font-bold);
+  font-size: 1.125rem;
+  line-height: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Older names, until the screens that use them are rebuilt -------------- */
 
 .type-metric {
   font-family: var(--font-bold);
@@ -54,28 +252,18 @@
   font-variant-numeric: tabular-nums;
 }
 
-.type-amount {
-  font-family: var(--font-bold);
-  font-size: 1.5rem;
-  line-height: 1.875rem;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-
+/* Cents stay the size of `.type-amount`, so a column of figures is not ragged. */
 .type-amount-cents {
-  font-family: var(--font-bold);
+  font-family: var(--font-semibold);
   font-size: 1rem;
-  line-height: 1.5rem;
+  line-height: 1.375rem;
   font-variant-numeric: tabular-nums;
 }
 
-/* Transaction rows. Cents stay at the same size here — a list reads as a column
-   of figures rather than a headline, so the step-down that suits `.type-amount`
-   would just make the column ragged. */
 .type-amount-sm {
   font-family: var(--font-semibold);
   font-size: 1rem;
-  line-height: 1.5rem;
+  line-height: 1.375rem;
   font-variant-numeric: tabular-nums;
 }
 

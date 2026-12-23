@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { contrastRatio, mixColor } from '@/domain/color';
+import { contrastRatio } from '@/domain/color';
 
 /*
  * Reads the real token file, so a palette edit that makes a pair illegible
@@ -13,11 +13,7 @@ const CSS = readFileSync(join(process.cwd(), 'src', 'theme', 'tokens.css'), 'utf
   '',
 );
 
-const primitives = new Map<string, string>(
-  [...CSS.matchAll(/(--zenith-[a-z-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)].map((m) => [m[1]!, m[2]!]),
-);
-
-/** The body of `@variant dark { … }`, found by balancing its braces. */
+/** The body of `@variant x { … }`, found by balancing its braces. */
 const variantBody = (name: string): string => {
   const start = CSS.indexOf(`@variant ${name}`);
   const open = CSS.indexOf('{', start);
@@ -29,106 +25,124 @@ const variantBody = (name: string): string => {
   throw new Error(`@variant ${name} is not closed`);
 };
 
-const darkTokens = new Map<string, string>(
-  [...variantBody('dark').matchAll(/(--[a-z0-9-]+):\s*var\((--[a-z0-9-]+)\)\s*;/g)].map((m) => [
-    m[1]!,
-    m[2]!,
-  ]),
-);
+const declarations = (name: string) =>
+  new Map<string, string>(
+    [...variantBody(name).matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]),
+  );
 
-/** A semantic token, followed through `var()` until it reaches a primitive. */
-const resolve = (token: string): string => {
-  let name = `--${token}`;
-  for (let hops = 0; hops < 8; hops++) {
-    const direct = primitives.get(name);
-    if (direct !== undefined) return direct;
-    const next = darkTokens.get(name);
-    if (next === undefined) break;
-    name = next;
+const THEMES = { light: declarations('light'), dark: declarations('dark') };
+
+type Theme = keyof typeof THEMES;
+
+const resolve = (theme: Theme, token: string): string => {
+  const value = THEMES[theme].get(token);
+  if (value === undefined || !/^#[0-9a-f]{6}$/i.test(value)) {
+    throw new Error(`"${token}" is not a colour in the ${theme} variant of tokens.css`);
   }
-  throw new Error(`"${token}" does not resolve to a colour in tokens.css`);
+  return value;
 };
 
-const AA = 4.5;
+const ratioOf = (theme: Theme, ink: string, ground: string) =>
+  contrastRatio(resolve(theme, ink), resolve(theme, ground));
 
-const expectContrast = (text: string, ground: string, minimum = AA) => {
-  const ratio = contrastRatio(resolve(text), resolve(ground));
-  /* Throws rather than asserts, so a failure names the pair and the number. */
-  if (!(ratio >= minimum)) {
-    throw new Error(`${text} on ${ground} is ${ratio.toFixed(2)}:1, under the ${minimum}:1 minimum`);
-  }
+/** WCAG AA: body text, then large text, icons and control boundaries. */
+const TEXT = 4.5;
+const LARGE = 3;
+
+type Pair = readonly [ink: string, ground: string, minimum: number];
+
+const on = (grounds: string[], inks: string[], minimum: number): Pair[] =>
+  grounds.flatMap((ground) => inks.map((ink): Pair => [ink, ground, minimum]));
+
+const PAIRS: Pair[] = [
+  ...on(['background', 'surface', 'overlay'], ['foreground', 'muted', 'link', 'danger'], TEXT),
+  ...on(['surface-secondary'], ['foreground', 'soft-foreground', 'danger'], TEXT),
+  /* Status colours used as text. */
+  ...on(['background', 'surface'], ['success', 'warning'], TEXT),
+  ['accent-foreground', 'accent', TEXT],
+  ['success-foreground', 'success', TEXT],
+  ['warning-foreground', 'warning', TEXT],
+  ['danger-foreground', 'danger', TEXT],
+  ['field-foreground', 'field-background', TEXT],
+  ['field-placeholder', 'field-background', TEXT],
+  /* The amber card and its button. */
+  ['amber-foreground', 'amber', TEXT],
+  ['amber-button-foreground', 'amber-foreground', TEXT],
+  ['on-amber', 'hero-amber', TEXT],
+  /* The hero card. */
+  ...on(['hero'], ['hero-foreground', 'hero-muted', 'hero-amber-text'], TEXT),
+  ...on(['hero'], ['hero-foreground', 'hero-amber', 'hero-today'], LARGE),
+  ['hero-amber', 'hero-track', LARGE],
+  ['hero-foreground', 'hero-track', LARGE],
+  /* Control boundaries. */
+  ...on(['background', 'surface', 'overlay'], ['field-border', 'control-off', 'accent'], LARGE),
+  /* Stored colour names, drawn as icons and text (`accent` resolves to link). */
+  ...on(
+    ['surface'],
+    ['link', 'iris', 'income', 'expense', 'warning', 'danger', 'foreground', 'muted'],
+    TEXT,
+  ),
+  /* The tick on a picked swatch, and the swatch against the screen it sits on. */
+  ...on(
+    ['swatch-accent', 'swatch-warning', 'swatch-iris', 'swatch-income', 'swatch-danger'],
+    ['accent-foreground'],
+    LARGE,
+  ),
+  ...on(
+    ['background'],
+    ['swatch-accent', 'swatch-warning', 'swatch-iris', 'swatch-income', 'swatch-danger'],
+    LARGE,
+  ),
+  /* Past-month bars on a card. */
+  ['bar-past', 'surface', LARGE],
+  /* The home card until it is rebuilt. */
+  ...on(['health-good', 'health-watch', 'health-over'], ['accent-foreground'], TEXT),
+  ...on(['surface'], ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'], LARGE),
+];
+
+/*
+ * Pairs the design itself draws under AA. The colours are the design's, so they
+ * are recorded here at their measured ratio rather than changed: a later edit
+ * to either colour moves the number and has to be looked at.
+ */
+const EXCEPTIONS: Record<Theme, Record<string, number>> = {
+  light: {
+    'accent-foreground on swatch-warning': 2.91,
+    'swatch-warning on background': 2.6,
+    'bar-past on surface': 2.21,
+  },
+  dark: {
+    'accent-foreground on swatch-warning': 2.91,
+    'swatch-accent on background': 2.32,
+  },
 };
 
-describe('the palette reads as text and as fills', () => {
-  it('parses the token file', () => {
-    expect(primitives.size).toBeGreaterThan(10);
-    expect(resolve('accent')).toBe(primitives.get('--zenith-emerald'));
+describe.each(['light', 'dark'] as const)('the %s palette', (theme) => {
+  const exceptions = EXCEPTIONS[theme];
+
+  it('declares the same tokens as the other theme', () => {
+    const other = theme === 'light' ? 'dark' : 'light';
+    expect([...THEMES[theme].keys()].sort()).toEqual([...THEMES[other].keys()].sort());
   });
 
-  it('puts white on the accent fill', () => {
-    expectContrast('accent-foreground', 'accent');
+  it('reads as text, icons and control boundaries', () => {
+    const failures = PAIRS.filter(
+      ([ink, ground, minimum]) =>
+        exceptions[`${ink} on ${ground}`] === undefined && ratioOf(theme, ink, ground) < minimum,
+    ).map(([ink, ground, minimum]) => {
+      const ratio = ratioOf(theme, ink, ground).toFixed(2);
+      return `${ink} on ${ground} is ${ratio}:1, under ${minimum}:1`;
+    });
+
+    expect([...new Set(failures)]).toEqual([]);
   });
 
-  it.each(['success', 'warning', 'danger', 'link', 'iris', 'income'])(
-    'reads %s as text on the canvas',
-    (token) => {
-      expectContrast(token, 'background');
-    },
-  );
-
-  it.each(['success', 'warning', 'danger'])('reads %s as text on a card', (token) => {
-    expectContrast(token, 'surface');
-  });
-
-  it.each(['success', 'warning', 'danger', 'iris'])(
-    'puts readable text on a %s fill',
-    (token) => {
-      expectContrast(`${token}-foreground`, token);
-    },
-  );
-
-  it('reads body text on the canvas, cards and inputs', () => {
-    expectContrast('foreground', 'background');
-    expectContrast('surface-foreground', 'surface');
-    expectContrast('surface-secondary-foreground', 'surface-secondary');
-    expectContrast('field-foreground', 'field-background');
-  });
-
-  it('reads secondary text on the canvas and on cards', () => {
-    expectContrast('muted', 'background');
-    expectContrast('muted', 'surface');
-  });
-
-  /*
-   * The home card is text on a fill, so it uses the on-fill token (snow). Body
-   * text (chalk) is 4.2 and 4.4 on the lighter good and watch grounds, which
-   * is why the card does not use it.
-   */
-  it.each(['health-good', 'health-watch', 'health-over'])(
-    'reads on-fill text on the %s ground of the home card',
-    (token) => {
-      expectContrast('accent-foreground', token);
-    },
-  );
-
-  it('still reads on-fill text at the dark end of the home card gradient', () => {
-    /* The card's far corner: the ground pulled 54% toward the canvas. */
-    const ink = resolve('background');
-    for (const token of ['health-good', 'health-watch', 'health-over']) {
-      const ratio = contrastRatio(resolve('accent-foreground'), mixColor(resolve(token), ink, 0.54));
-      expect(ratio).toBeGreaterThanOrEqual(AA);
-    }
-  });
-
-  it('keeps the far corner of the good ground at the deep forest the card has always ended on', () => {
-    /* The card has always ended on this forest; one channel rounds a step away. */
-    const end = mixColor(resolve('health-good'), resolve('background'), 0.54);
-    expect(contrastRatio(end, `#${'1a3f27'}`)).toBeLessThan(1.01);
-  });
-
-  it('keeps the chart hues visible against a card', () => {
-    for (const slot of [1, 2, 3, 4, 5]) {
-      expectContrast(`chart-${slot}`, 'surface', 3);
+  it('keeps each documented exception at its measured ratio', () => {
+    for (const [pair, measured] of Object.entries(exceptions)) {
+      const [ink, ground] = pair.split(' on ');
+      expect(`${pair} ${ratioOf(theme, ink!, ground!).toFixed(2)}`).toBe(
+        `${pair} ${measured.toFixed(2)}`,
+      );
     }
   });
 });

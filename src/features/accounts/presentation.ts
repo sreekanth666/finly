@@ -9,7 +9,7 @@
 import { Banknote, CreditCard, Landmark, Wallet, type LucideIcon } from '@/components/icons';
 
 import { ACCOUNT_TYPES, type AccountType } from '@/db/schema';
-import type { StoredColorToken } from '@/theme';
+import type { AppColor, StoredColorToken } from '@/theme';
 
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   credit_card: 'Credit card',
@@ -36,9 +36,9 @@ export const ACCOUNT_TYPE_OPTIONS = ACCOUNT_TYPES.map((id) => ({
  */
 export const ACCOUNT_COLOR_TOKENS = [
   'accent',
+  'warning',
   'iris',
   'income',
-  'warning',
   'danger',
 ] as const satisfies readonly StoredColorToken[];
 
@@ -50,3 +50,15 @@ export const isAccountColorToken = (token: string): token is AccountColorToken =
 /** Falls back rather than throwing, for a token written by a future build. */
 export const toAccountColorToken = (token: string): AccountColorToken =>
   isAccountColorToken(token) ? token : 'accent';
+
+/**
+ * The fill each stored token is shown as, in the order the swatches are offered.
+ * Accounts keep their stored names; the label is what a screen reader says.
+ */
+export const ACCOUNT_SWATCHES: Record<AccountColorToken, { swatch: AppColor; label: string }> = {
+  accent: { swatch: 'swatch-accent', label: 'Green colour' },
+  warning: { swatch: 'swatch-warning', label: 'Amber colour' },
+  iris: { swatch: 'swatch-iris', label: 'Blue colour' },
+  income: { swatch: 'swatch-income', label: 'Plum colour' },
+  danger: { swatch: 'swatch-danger', label: 'Red colour' },
+};
