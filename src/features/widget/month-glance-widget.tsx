@@ -35,6 +35,9 @@ const FONT_FIGURE = 'AnekLatinFigure-Bold';
 const FONT_LABEL = 'AnekLatin-Medium';
 
 const RADIUS = 28;
+/* The smallest size is 110dp tall. This, one line of figure and the two label
+   lines come to about 95dp, which leaves room for larger system text. */
+const PADDING_VERTICAL = 12;
 const LINE_HEIGHT = 8;
 const BUTTON_SIZE = 48;
 
@@ -86,7 +89,7 @@ export function MonthGlanceWidget({ state, palette }: Props) {
         backgroundColor: palette.hero,
         borderRadius: RADIUS,
         paddingHorizontal: 20,
-        paddingVertical: 18,
+        paddingVertical: PADDING_VERTICAL,
       }}
     >
       <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -103,7 +106,11 @@ export function MonthGlanceWidget({ state, palette }: Props) {
       {state.kind === 'glance' && (
         <UsageLine
           fill={state.glance.fill}
-          percent={state.glance.percent}
+          caption={
+            state.glance.percent === null
+              ? 'Over budget'
+              : `${state.glance.percent}% of ${formatMinor(state.glance.available, { currency: state.currency, showFraction: false })}`
+          }
           tone={state.glance.tone}
           palette={palette}
         />
@@ -111,6 +118,13 @@ export function MonthGlanceWidget({ state, palette }: Props) {
     </FlexWidget>
   );
 }
+
+/**
+ * The figure does not wrap or shrink by itself, and the narrowest widget leaves
+ * it about 160dp beside the button, so a longer amount starts smaller.
+ */
+const figureSize = (text: string): number =>
+  text.length <= 9 ? 34 : text.length <= 11 ? 28 : 22;
 
 function Eyebrow({ state, palette }: Painted) {
   return (
@@ -133,26 +147,21 @@ function Headline({ state, palette }: Painted) {
     );
   }
 
-  const { glance, currency } = state;
+  const figure = formatMinor(state.glance.spent, { currency: state.currency, showFraction: false });
   return (
-    <FlexWidget style={{ flexDirection: 'column' }}>
-      <TextWidget
-        text={formatMinor(glance.spent, { currency, showFraction: false })}
-        maxLines={1}
-        style={{
-          marginTop: 2,
-          fontFamily: FONT_FIGURE,
-          fontSize: 34,
-          letterSpacing: -0.6,
-          color: palette.heroForeground,
-        }}
-      />
-      <TextWidget
-        text={`of ${formatMinor(glance.available, { currency, showFraction: false })}`}
-        maxLines={1}
-        style={{ fontFamily: FONT_LABEL, fontSize: 14, color: palette.heroMuted }}
-      />
-    </FlexWidget>
+    <TextWidget
+      text={figure}
+      maxLines={1}
+      /* Already the largest thing here; scaled up it would push the line out. */
+      allowFontScaling={false}
+      style={{
+        marginTop: 2,
+        fontFamily: FONT_FIGURE,
+        fontSize: figureSize(figure),
+        letterSpacing: -0.6,
+        color: palette.heroForeground,
+      }}
+    />
   );
 }
 
@@ -183,12 +192,13 @@ function AddButton({ palette }: { palette: WidgetPalette }) {
  */
 function UsageLine({
   fill,
-  percent,
+  caption,
   tone,
   palette,
 }: {
   fill: number;
-  percent: number | null;
+  /** '52% of the budget', beside the line. */
+  caption: string;
   tone: GlanceTone;
   palette: WidgetPalette;
 }) {
@@ -222,7 +232,8 @@ function UsageLine({
         {fill < 1 && <FlexWidget style={{ flex: 1 - fill, height: LINE_HEIGHT }} />}
       </FlexWidget>
       <TextWidget
-        text={percent === null ? 'Over' : `${percent}%`}
+        text={caption}
+        maxLines={1}
         style={{ marginLeft: 12, fontFamily: FONT_FIGURE, fontSize: 14, color: textColor }}
       />
     </FlexWidget>

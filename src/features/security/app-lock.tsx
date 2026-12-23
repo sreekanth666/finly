@@ -12,13 +12,12 @@
  */
 
 import * as LocalAuthentication from 'expo-local-authentication';
-import { Typography } from 'heroui-native';
 import { Lock } from '@/components/icons';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { Icon } from '@/components/icon';
+import { StateMessage } from '@/components/empty-state';
 import { SafeAreaView } from '@/components/safe-area-view';
 
 /** Long enough to answer a message, short enough to still be a lock. */
@@ -91,18 +90,22 @@ export function AppLock({ isEnabled, children }: AppLockProps) {
 
   if (isUnlocked) return <>{children}</>;
 
+  /* Rendered instead of the app, not over it: nothing behind is mounted, so
+     there is nothing to show through or to reach with a screen reader. */
   return (
-    <SafeAreaView className="flex-1 items-center justify-center gap-3 bg-background px-8">
-      <Icon icon={Lock} color="muted" size={28} />
-      <Typography type="h4" weight="semibold">
-        Finly is locked
-      </Typography>
-      <Typography type="body-sm" color="muted" className="text-center">
-        {error ?? 'Unlock to see your expenses.'}
-      </Typography>
-      <View className="pt-2">
-        <Button label="Unlock" onPress={() => void authenticate()} />
-      </View>
+    <SafeAreaView className="flex-1 bg-background">
+      <ScrollView contentContainerClassName="grow justify-center px-8 py-8">
+        <View accessibilityLiveRegion="polite">
+          <StateMessage
+            icon={Lock}
+            title="Finly is locked"
+            description={error ?? 'Unlock to see your expenses.'}>
+            <View className="self-stretch pt-3">
+              <Button label="Unlock" onPress={() => void authenticate()} />
+            </View>
+          </StateMessage>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

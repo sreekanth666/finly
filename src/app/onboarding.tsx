@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { Input, Typography } from 'heroui-native';
+import { Typography } from 'heroui-native';
 import { ArrowRight, FileSpreadsheet, Wallet } from '@/components/icons';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/button';
@@ -10,6 +10,7 @@ import { FormScreen } from '@/components/form-screen';
 import { CurrencyPicker } from '@/components/currency-picker';
 import { Icon } from '@/components/icon';
 import { StepIndicator } from '@/components/step-indicator';
+import { TextField } from '@/components/text-field';
 import { createAccount } from '@/db/repositories/accounts';
 import { setDefaultMonthlyBudget } from '@/db/repositories/budgets';
 import {
@@ -117,79 +118,77 @@ export default function OnboardingScreen() {
     navigate('/settings/import');
   };
 
+  const isLastStep = step === STEPS.length - 1;
+
   return (
     <FormScreen
-      /* No back arrow and no title: this flow has a heading and a step
+      /* No back arrow and no title: this flow has headings and a step
          indicator of its own, and nowhere to go back to. */
       header={
-        <View className="gap-5 px-5 pt-4">
-          <View className="gap-1">
-            <Typography.Heading type="h2" weight="bold">
-              Welcome to Finly
-            </Typography.Heading>
-            <Typography type="body-sm" color="muted">
-              Four quick things. You can change all of them later.
-            </Typography>
-          </View>
+        <View className="px-5 pt-4">
           <StepIndicator steps={STEPS} current={step} />
         </View>
       }
-      contentContainerClassName="gap-5 px-5 pb-6 pt-5"
+      contentContainerClassName="gap-4 px-5 pb-6 pt-5"
       footer={
         <>
           {finish.errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {finish.errorMessage}
             </Typography>
           )}
 
           {saveBudget.errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {saveBudget.errorMessage}
             </Typography>
           )}
 
+          {/* Side by side so both stay clear of the keyboard on a short phone;
+              the row stretches them to one height. */}
           <View className="flex-row gap-3">
-            <View className="flex-1">
-              <Button
-                tone="secondary"
-                label={step === STEPS.length - 1 ? 'Skip' : 'Skip for now'}
-                isDisabled={finish.isPending}
-                onPress={() => void complete()}
-              />
-            </View>
-            <View className="flex-1">
-              <Button
-                label={step === STEPS.length - 1 ? 'Finish' : 'Next'}
-                icon={step === STEPS.length - 1 ? undefined : ArrowRight}
-                isDisabled={finish.isPending}
-                onPress={() => {
-                  if (step < STEPS.length - 1) setStep((current) => current + 1);
-                  else void complete();
-                }}
-              />
-            </View>
+            <Button
+              className="flex-1"
+              tone="secondary"
+              label={isLastStep ? 'Skip' : 'Skip for now'}
+              isDisabled={finish.isPending}
+              onPress={() => void complete()}
+            />
+            <Button
+              className="flex-1"
+              label={isLastStep ? 'Finish' : 'Next'}
+              icon={isLastStep ? undefined : ArrowRight}
+              iconPosition="end"
+              isDisabled={finish.isPending}
+              onPress={() => {
+                if (!isLastStep) setStep((current) => current + 1);
+                else void complete();
+              }}
+            />
           </View>
         </>
       }>
       {step === 0 && (
-        <View className="gap-3">
-          <Typography type="body-sm" weight="semibold">
-            What should we call you?
-          </Typography>
+        <>
+          <View className="gap-2 rounded-[28px] bg-hero px-[22px] py-6">
+            <Typography accessibilityRole="header" className="type-title-tab text-hero-foreground">
+              Welcome to Finly
+            </Typography>
+            <Typography className="type-field text-hero-muted">
+              Four quick things. You can change all of them later.
+            </Typography>
+          </View>
+          <Question
+            title="What should we call you?"
+            hint="Only ever stored on this phone, and only used to say hello. Leave it blank if you would rather not."
+          />
           <NameField value={name} onChangeText={setName} />
-          <Typography type="body-xs" color="muted" className="px-1">
-            Only ever stored on this phone, and only used to say hello. Leave it
-            blank if you would rather not.
-          </Typography>
-        </View>
+        </>
       )}
 
       {step === 1 && (
-        <View className="gap-3">
-          <Typography type="body-sm" weight="semibold">
-            Which currency do you spend in?
-          </Typography>
+        <>
+          <Question title="Which currency do you spend in?" />
           {active !== null && (
             <CurrencyPicker
               selected={active.code}
@@ -201,15 +200,13 @@ export default function OnboardingScreen() {
               }}
             />
           )}
-        </View>
+        </>
       )}
 
       {step === 2 && (
-        <View className="gap-3">
-          <Typography type="body-sm" weight="semibold">
-            How much do you want to spend a month?
-          </Typography>
-          <View className="items-center py-4">
+        <>
+          <Question title="How much do you want to spend a month?" />
+          <View className="items-center rounded-[28px] bg-surface px-5 py-7">
             <AmountInput
               value={entry}
               onChangeValue={setEntry}
@@ -217,31 +214,29 @@ export default function OnboardingScreen() {
               autoFocus
             />
           </View>
-          <Typography type="body-xs" color="muted" className="px-1">
+          <Typography className="type-body px-1 text-muted">
             Only overspending carries into the next month, and it compounds. You can change this
             whenever you like.
           </Typography>
-        </View>
+        </>
       )}
 
       {step === 3 && (
-        <View className="gap-3">
-          <Typography type="body-sm" weight="semibold">
-            What do you usually pay from?
-          </Typography>
-          <View className="flex-row items-center gap-3 rounded-3xl bg-surface px-4 py-3.5">
-            <Icon icon={Wallet} color="accent" size={18} />
+        <>
+          <Question
+            title="What do you usually pay from?"
+            hint="Add your credit cards under Accounts afterwards — with a limit and a statement day, Finly can show what each one is carrying this cycle."
+          />
+          <View className="min-h-[60px] flex-row items-center gap-3 rounded-[20px] bg-surface px-[18px] py-2">
+            <Icon icon={Wallet} color="link" size={20} />
             <View className="flex-1">
-              <Typography type="body-sm" weight="medium">
+              <Typography className="type-caption text-muted">Paid from</Typography>
+              <Typography type="body" weight="semibold" numberOfLines={2}>
                 {accountName.trim().length > 0 ? accountName : 'No account yet'}
               </Typography>
             </View>
           </View>
           <AccountNameField value={accountName} onChangeText={setAccountName} />
-          <Typography type="body-xs" color="muted" className="px-1">
-            Add your credit cards in Settings afterwards — with a limit and a statement day,
-            Finly can show what each one is carrying this cycle.
-          </Typography>
 
           {/* A detour, not an exit. Pushed with onboarding left underneath, so
               closing the importer comes back to this step with the currency,
@@ -249,19 +244,29 @@ export default function OnboardingScreen() {
               is still finished by Skip or Finish, once, below. The importer
               creates any account named in the file itself, so it does not
               need this step to have been completed first. */}
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
+          <Button
+            tone="text"
+            size="sm"
+            className="self-start"
+            icon={FileSpreadsheet}
+            label="I have a spreadsheet to import"
             onPress={() => void openImporter()}
-            className="flex-row items-center gap-2 self-start pt-1 active:opacity-60">
-            <Icon icon={FileSpreadsheet} color="accent" size={14} />
-            <Typography type="body-sm" className="text-link">
-              I have a spreadsheet to import
-            </Typography>
-          </Pressable>
-        </View>
+          />
+        </>
       )}
     </FormScreen>
+  );
+}
+
+/** A step's question, and what is worth knowing before answering it. */
+function Question({ title, hint }: { title: string; hint?: string }) {
+  return (
+    <View className="gap-1.5 px-1">
+      <Typography accessibilityRole="header" className="type-headline">
+        {title}
+      </Typography>
+      {hint !== undefined && <Typography className="type-body text-muted">{hint}</Typography>}
+    </View>
   );
 }
 
@@ -274,7 +279,7 @@ function NameField({
   onChangeText: (next: string) => void;
 }) {
   return (
-    <Input
+    <TextField
       placeholder="Your name"
       value={value}
       onChangeText={onChangeText}
@@ -294,7 +299,7 @@ function AccountNameField({
   onChangeText: (next: string) => void;
 }) {
   return (
-    <Input
+    <TextField
       placeholder="HDFC Millennia, Cash, …"
       value={value}
       onChangeText={onChangeText}
