@@ -577,7 +577,7 @@ apply; the first time a card or account tail is seen it asks which account it is
 and remembers it on that account's `last4`. A switch can save the category as a
 rule for that payee, so what the app learns is visible in Settings → Auto-fill
 rules rather than hidden. Afterwards the outcome is shown with Undo and the way
-to the others.
+to the others. Undoing an add also takes back the card number and the rule it saved.
 
 Batch actions: **Add N ready** takes exactly the payments whose button says Add;
 **Discard all** covers the three visible sections and Ignored messages has its
