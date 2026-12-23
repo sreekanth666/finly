@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { Typography } from 'heroui-native';
+import { CircleQuestionMark } from '@/components/icons';
 import { View } from 'react-native';
 
 import { Button } from './button';
+import { StateMessage } from './empty-state';
 import { SafeAreaView } from './safe-area-view';
 
 export type NotFoundProps = {
@@ -21,16 +22,12 @@ export type NotFoundProps = {
  */
 export function NotFound({ title, description }: NotFoundProps) {
   return (
-    <SafeAreaView className="flex-1 items-center justify-center gap-3 bg-background px-8">
-      <Typography type="h4" weight="semibold">
-        {title}
-      </Typography>
-      <Typography type="body-sm" color="muted" className="text-center">
-        {description}
-      </Typography>
-      <View className="pt-2">
-        <Button label="Go back" tone="secondary" onPress={() => router.back()} />
-      </View>
+    <SafeAreaView className="flex-1 justify-center bg-background px-8">
+      <StateMessage icon={CircleQuestionMark} title={title} description={description}>
+        <View className="self-stretch pt-3">
+          <Button label="Go back" tone="secondary" onPress={() => router.back()} />
+        </View>
+      </StateMessage>
     </SafeAreaView>
   );
 }

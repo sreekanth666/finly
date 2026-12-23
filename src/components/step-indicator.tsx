@@ -3,8 +3,8 @@ import { View } from 'react-native';
 
 /** Spelled out per state so the compiler sees both fills. */
 const SEGMENT = {
-  done: 'h-1 flex-1 rounded-full bg-accent',
-  todo: 'h-1 flex-1 rounded-full bg-surface-secondary',
+  done: 'h-2 flex-1 rounded-full bg-accent',
+  todo: 'h-2 flex-1 rounded-full bg-surface-tertiary',
 } as const;
 
 export type StepIndicatorProps = {
@@ -25,7 +25,7 @@ export function StepIndicator({ steps, current }: StepIndicatorProps) {
           <View key={step} className={index <= current ? SEGMENT.done : SEGMENT.todo} />
         ))}
       </View>
-      <Typography type="body-xs" color="muted">
+      <Typography className="type-caption text-muted">
         {`Step ${current + 1} of ${steps.length} · ${steps[current]}`}
       </Typography>
     </View>

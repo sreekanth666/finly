@@ -2,12 +2,13 @@ import { View } from 'react-native';
 
 /**
  * Class strings are spelled out per tone so the CSS compiler can see every
- * utility this component can render.
+ * utility this component can render. `hero` is the white bar on a hero card.
  */
 const FILLS = {
-  accent: 'bg-accent',
-  warning: 'bg-warning',
-  danger: 'bg-danger',
+  accent: { track: 'bg-surface-tertiary', fill: 'bg-accent' },
+  warning: { track: 'bg-surface-tertiary', fill: 'bg-hero-amber' },
+  danger: { track: 'bg-surface-tertiary', fill: 'bg-danger' },
+  hero: { track: 'bg-hero-track', fill: 'bg-hero-foreground' },
 } as const;
 
 export type MeterTone = keyof typeof FILLS;
@@ -30,7 +31,7 @@ export function Meter({ progress, tone = 'accent', accessibilityLabel }: MeterPr
 
   return (
     <View
-      className="h-2 overflow-hidden rounded-full bg-surface-secondary"
+      className={`h-2 overflow-hidden rounded-full ${FILLS[tone].track}`}
       accessible={accessibilityLabel !== undefined}
       accessibilityRole={accessibilityLabel === undefined ? undefined : 'progressbar'}
       accessibilityValue={
@@ -39,7 +40,7 @@ export function Meter({ progress, tone = 'accent', accessibilityLabel }: MeterPr
           : { min: 0, max: 100, now: Math.round(filled * 100) }
       }
       accessibilityLabel={accessibilityLabel}>
-      <View className={`h-full rounded-full ${FILLS[tone]}`} style={{ width: `${filled * 100}%` }} />
+      <View className={`h-full rounded-full ${FILLS[tone].fill}`} style={{ width: `${filled * 100}%` }} />
     </View>
   );
 }

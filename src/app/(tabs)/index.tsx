@@ -5,7 +5,6 @@ import { Pressable, ScrollView, View } from 'react-native';
 
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
-import { useFloatingBarClearance } from '@/components/floating-bar';
 import { HomeHeader } from '@/components/home-header';
 import { InlineError } from '@/components/inline-error';
 import { Icon } from '@/components/icon';
@@ -44,7 +43,6 @@ const RECENT_ROWS = {
 export default function BalanceScreen() {
   /* One push per press: the row stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
-  const clearance = useFloatingBarClearance();
 
   const history = useBudgetHistory();
   const notice = useCarryOverNotice();
@@ -70,7 +68,7 @@ export default function BalanceScreen() {
 
   if (history.error !== null) {
     return (
-      <SafeAreaView className="flex-1 bg-background" edges={['top']} style={{ paddingBottom: clearance }}>
+      <SafeAreaView className="flex-1 bg-background" edges={['top']}>
         <ErrorState error={history.error} onRetry={history.refetch} />
       </SafeAreaView>
     );
@@ -102,8 +100,7 @@ export default function BalanceScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
-        contentContainerClassName="gap-5 px-4 pt-2"
-        contentContainerStyle={{ paddingBottom: clearance }}
+        contentContainerClassName="gap-5 px-4 pt-2 pb-6"
         showsVerticalScrollIndicator={false}>
         <HomeHeader
           period={period.period}

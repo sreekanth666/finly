@@ -11,24 +11,25 @@ export type IconButtonProps = PressableProps & {
   label: string;
   color?: AppColor;
   size?: number;
+  className?: string;
 };
 
-/** Round, borderless control used for the header actions. */
+/** A 48 target with no fill or border: back, close and header actions. */
 export function IconButton({
   icon,
   label,
   color = 'foreground',
-  size = 22,
+  size = 24,
+  className = '',
   ...props
 }: IconButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={8}
-      className="size-10 items-center justify-center rounded-full active:opacity-60"
+      className={`size-12 items-center justify-center rounded-full active:opacity-60 ${className}`}
       {...props}>
-      <Icon icon={icon} color={color} size={size} />
+      <Icon icon={icon} color={color} size={size} strokeWidth={2.2} />
     </Pressable>
   );
 }

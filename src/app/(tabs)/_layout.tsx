@@ -7,17 +7,17 @@ import {
   type UseTabsOptions,
 } from 'expo-router/ui';
 import {
-  ArrowLeftRight,
-  ChartColumn,
+  ChartNoAxesColumn,
+  CreditCard,
   House,
   Plus,
-  Settings,
+  TextAlignStart,
   type LucideIcon,
 } from '@/components/icons';
 import type { Href } from 'expo-router';
 import { View } from 'react-native';
 
-import { AddButton, BarLink, FloatingTabBar, TabIcon } from '@/components/tab-bar';
+import { AddButton, TabBar, TabItem } from '@/components/tab-bar';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
 /**
@@ -37,17 +37,24 @@ type TabDefinition = {
 };
 
 const HOME: TabDefinition = { name: 'index', href: '/', label: 'Home', icon: House };
-const TRANSACTIONS: TabDefinition = {
+/* The route keeps its name, which deep links and params already use. */
+const ACTIVITY: TabDefinition = {
   name: 'transactions',
   href: '/transactions',
-  label: 'Transactions',
-  icon: ArrowLeftRight,
+  label: 'Activity',
+  icon: TextAlignStart,
 };
 const INSIGHTS: TabDefinition = {
   name: 'insights',
   href: '/insights',
   label: 'Insights',
-  icon: ChartColumn,
+  icon: ChartNoAxesColumn,
+};
+const ACCOUNTS: TabDefinition = {
+  name: 'accounts',
+  href: '/accounts',
+  label: 'Accounts',
+  icon: CreditCard,
 };
 
 /**
@@ -66,7 +73,7 @@ const TAB_OPTIONS: UseTabsOptions = {
 
 const renderTab = ({ name, href, label, icon }: TabDefinition) => (
   <TabTrigger key={name} name={name} href={href} asChild>
-    <TabIcon icon={icon} label={label} />
+    <TabItem icon={icon} label={label} />
   </TabTrigger>
 );
 
@@ -74,11 +81,11 @@ const renderTab = ({ name, href, label, icon }: TabDefinition) => (
  * Headless tabs — the bar is fully custom, so this skips the default bottom-tab
  * chrome. The triggers live here rather than inside a bar component because
  * expo-router discovers routes by walking this element tree. That walk only
- * collects `TabTrigger`s and ignores everything else, so the add and Settings
- * buttons sit in the same list, between the tabs, without being routes.
+ * collects `TabTrigger`s and ignores everything else, so the add button sits in
+ * the same list, between the tabs, without being a route.
  *
- * The slot fills the screen and the bar floats over it; every tab's scroller
- * reserves room for the pill with `useFloatingBarClearance`.
+ * The bar is docked under the slot. Settings is not in it: Home's avatar opens
+ * it.
  */
 export default function TabsLayout() {
   /* One push per press: the button stays tappable for the whole transition. */
@@ -89,13 +96,13 @@ export default function TabsLayout() {
       <Tabs style={{ flex: 1 }} options={TAB_OPTIONS}>
         <TabSlot />
         <TabList asChild>
-          <FloatingTabBar>
+          <TabBar>
             {renderTab(HOME)}
-            {renderTab(TRANSACTIONS)}
+            {renderTab(ACTIVITY)}
             <AddButton icon={Plus} label="Add expense" onPress={() => navigate('/expense/new')} />
             {renderTab(INSIGHTS)}
-            <BarLink icon={Settings} label="Settings" onPress={() => navigate('/settings')} />
-          </FloatingTabBar>
+            {renderTab(ACCOUNTS)}
+          </TabBar>
         </TabList>
       </Tabs>
     </View>

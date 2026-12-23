@@ -23,7 +23,6 @@ import { isBudgetScope, type BudgetScope } from '@/domain/spend';
 import { useAccounts, useCategories } from '@/features/catalog/hooks';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
-import { useFloatingBarClearance, useFloatingBarTop } from '@/components/floating-bar';
 import { useAppColor } from '@/theme';
 
 /** One page of the feed. The list asks for more as it reaches the end. */
@@ -95,8 +94,6 @@ export default function TransactionsScreen() {
    */
   const deferredSearch = useDeferredValue(search);
   const mutedColor = useAppColor('muted');
-  const clearance = useFloatingBarClearance();
-  const barTop = useFloatingBarTop();
 
   const categories = useCategories();
   const accounts = useAccounts();
@@ -211,7 +208,7 @@ export default function TransactionsScreen() {
       </View>
 
       {feed.error !== null ? (
-        <View className="flex-1" style={{ paddingBottom: clearance }}>
+        <View className="flex-1">
           <ErrorState error={feed.error} onRetry={feed.refetch} />
         </View>
       ) : (
@@ -264,8 +261,7 @@ export default function TransactionsScreen() {
           onEndReached={() => {
             if (feed.data?.hasMore === true) setLimit((current) => current + PAGE_SIZE);
           }}
-          contentContainerClassName="px-5"
-          contentContainerStyle={{ paddingBottom: clearance }}
+          contentContainerClassName="px-5 pb-6"
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             isFiltered ? (
@@ -287,10 +283,9 @@ export default function TransactionsScreen() {
         />
       )}
 
-      {/* Floats over the list, just above the tab bar, so the offer to undo
-          is never underneath the pill. */}
+      {/* Floats over the foot of the list, just above the tab bar. */}
       {undoable !== null && (
-        <View className="absolute inset-x-0" style={{ bottom: barTop + 8 }}>
+        <View className="absolute inset-x-0 bottom-0">
           <UndoToast
             message={`Deleted “${undoable.item}”`}
             onUndo={async () => {

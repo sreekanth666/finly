@@ -10,7 +10,6 @@ import { ErrorState } from '@/components/error-state';
 import { InlineError } from '@/components/inline-error';
 import { MonthSwitcher } from '@/components/month-switcher';
 import { SafeAreaView } from '@/components/safe-area-view';
-import { useFloatingBarClearance } from '@/components/floating-bar';
 import { ScreenHeader } from '@/components/screen-header';
 import { SectionHeader } from '@/components/section-header';
 import { SpendTrend } from '@/components/spend-trend';
@@ -30,7 +29,6 @@ export default function InsightsScreen() {
   const { width } = useWindowDimensions();
   /* One push per press: a card row stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
-  const clearance = useFloatingBarClearance();
 
   /*
    * §7.6 asks for Insights per month, and the design pass had no way to change
@@ -54,8 +52,7 @@ export default function InsightsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       <ScrollView
-        contentContainerClassName="gap-7 px-5 pt-2"
-        contentContainerStyle={{ paddingBottom: clearance }}
+        contentContainerClassName="gap-7 px-5 pt-2 pb-6"
         showsVerticalScrollIndicator={false}>
         <ScreenHeader title="Insights" />
 

@@ -1,4 +1,3 @@
-import { Typography } from 'heroui-native';
 import type { LucideIcon } from '@/components/icons';
 import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
@@ -6,8 +5,8 @@ import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { withUniwind } from 'uniwind';
 
-import { IconButton } from './icon-button';
 import { SafeAreaView } from './safe-area-view';
+import { ScreenHeader } from './screen-header';
 
 /*
  * Both come from a library that knows nothing about uniwind, so `className` on
@@ -26,7 +25,7 @@ export type FormScreenProps = {
   /** The standard header. Ignored when `header` is given. */
   title?: string;
   onClose?: () => void;
-  /** `X` for a task that is being abandoned, `ArrowLeft` for a place. */
+  /** `X` for a task that is being abandoned; leave out for the back chevron. */
   closeIcon?: LucideIcon;
   closeLabel?: string;
   /** Sits at the end of the header row — the rule editor's enabled switch. */
@@ -93,17 +92,15 @@ export function FormScreen({
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
       {header ?? (
-        <View className="flex-row items-center gap-1 px-3 pt-2">
-          {closeIcon !== undefined && onClose !== undefined && (
-            <IconButton icon={closeIcon} label={closeLabel} onPress={onClose} />
-          )}
-          <Typography
-            type="body"
-            weight="semibold"
-            className={headerTrailing === undefined ? undefined : 'flex-1'}>
-            {title}
-          </Typography>
-          {headerTrailing}
+        <View className="px-5 pt-2">
+          <ScreenHeader
+            variant="pushed"
+            title={title}
+            onBack={onClose}
+            backIcon={closeIcon}
+            backLabel={closeLabel}
+            trailing={headerTrailing}
+          />
         </View>
       )}
 
@@ -133,7 +130,7 @@ export function FormScreen({
         <Sticky
           offset={{ opened: insets.bottom }}
           onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
-          className="gap-3 border-t border-border bg-background px-5 pt-3">
+          className="gap-3 bg-background px-5 pt-3 pb-3">
           {footer}
         </Sticky>
       )}

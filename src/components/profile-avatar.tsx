@@ -18,16 +18,16 @@ export type ProfileAvatarProps = {
  * FilterChipBar does it.
  */
 const SIZES = {
-  sm: { frame: 'size-10 rounded-full', text: 'body-sm', icon: 18 },
+  sm: { frame: 'size-12 rounded-full', text: 'body', icon: 22 },
   lg: { frame: 'size-24 rounded-full', text: 'h2', icon: 40 },
 } as const;
 
 /**
- * Initials on the accent fill, or a neutral glyph when there is no name.
+ * Initials on the soft fill, or a neutral glyph when there is no name.
  *
  * The nameless state is not a failure — every onboarding step is skippable —
- * so it gets a quiet surface rather than the accent, and reads as "not set"
- * instead of as a broken avatar.
+ * so it gets a muted glyph, and reads as "not set" instead of as a broken
+ * avatar.
  */
 export function ProfileAvatar({ name, size = 'sm' }: ProfileAvatarProps) {
   const initials = name === null ? null : initialsOf(name);
@@ -42,8 +42,12 @@ export function ProfileAvatar({ name, size = 'sm' }: ProfileAvatarProps) {
   }
 
   return (
-    <View className={`${frame} items-center justify-center bg-accent`}>
-      <Typography type={text} weight="semibold" className="text-accent-foreground">
+    <View className={`${frame} items-center justify-center bg-surface-secondary`}>
+      <Typography
+        type={text}
+        weight="bold"
+        className="text-soft-foreground"
+        maxFontSizeMultiplier={1.3}>
         {initials}
       </Typography>
     </View>

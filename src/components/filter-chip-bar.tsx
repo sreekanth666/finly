@@ -41,23 +41,19 @@ const EDGE_INSET = 20;
  * to `Chip.Label` (global.css imports heroui after Tailwind). That left the
  * selected pill's text outside our control. Here both the fill and the label
  * come from the same entry below, so they can never disagree.
- *
- * Selected carries a border in its own fill color so both states measure the
- * same and the row doesn't shift by a pixel as the selection moves. The create
- * pill's dashed border is the same width for the same reason.
  */
 const STATES = {
   selected: {
-    pill: 'rounded-full border border-accent bg-accent px-4 py-2 active:opacity-60',
+    pill: 'min-h-12 items-center justify-center rounded-3xl bg-accent px-4 active:opacity-60',
     label: 'text-accent-foreground',
   },
   idle: {
-    pill: 'rounded-full border border-border bg-default px-4 py-2 active:opacity-60',
+    pill: 'min-h-12 items-center justify-center rounded-3xl bg-surface-secondary px-4 active:opacity-60',
     label: 'text-foreground',
   },
   create: {
-    pill: 'flex-row items-center gap-1 rounded-full border border-dashed border-border px-3.5 py-2 active:opacity-60',
-    label: 'text-muted',
+    pill: 'min-h-12 flex-row items-center justify-center gap-1 rounded-3xl bg-surface px-4 active:opacity-60',
+    label: 'text-link',
   },
 } as const;
 
@@ -135,8 +131,8 @@ export function FilterChipBar<Id extends string>({
           accessibilityLabel={createLabel}
           onPress={onCreate}
           className={STATES.create.pill}>
-          <Icon icon={Plus} color="muted" size={14} />
-          <Typography type="body-sm" weight="medium" className={STATES.create.label}>
+          <Icon icon={Plus} color="link" size={16} />
+          <Typography type="body-sm" weight="semibold" className={STATES.create.label}>
             New
           </Typography>
         </Pressable>
@@ -158,7 +154,7 @@ export function FilterChipBar<Id extends string>({
               if (isSelected) reveal(frame);
             }}
             className={styles.pill}>
-            <Typography type="body-sm" weight="medium" className={styles.label}>
+            <Typography type="body-sm" weight="semibold" className={styles.label}>
               {label}
             </Typography>
           </Pressable>

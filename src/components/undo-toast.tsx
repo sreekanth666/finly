@@ -1,9 +1,6 @@
 import { Typography } from 'heroui-native';
-import { Undo2 } from '@/components/icons';
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
-
-import { Icon } from './icon';
 
 export type UndoToastProps = {
   message: string;
@@ -12,6 +9,8 @@ export type UndoToastProps = {
   onUndo: () => void;
   /** How long the offer stands. */
   durationMs?: number;
+  /** What the button says to a screen reader. */
+  accessibilityLabel?: string;
 };
 
 const DEFAULT_DURATION = 6000;
@@ -32,6 +31,7 @@ export function UndoToast({
   onExpire,
   onUndo,
   durationMs = DEFAULT_DURATION,
+  accessibilityLabel = 'Undo delete',
 }: UndoToastProps) {
   useEffect(() => {
     const timer = setTimeout(onExpire, durationMs);
@@ -43,20 +43,16 @@ export function UndoToast({
   return (
     <View
       accessibilityRole="alert"
-      className="mx-5 mb-4 flex-row items-center gap-3 rounded-2xl bg-surface-secondary px-4 py-3">
-      <Typography type="body-sm" className="flex-1" truncate>
+      className="mx-5 mb-4 min-h-14 flex-row items-center gap-3 rounded-[20px] bg-hero py-1 pr-2 pl-5">
+      <Typography type="body" className="flex-1 text-hero-foreground" numberOfLines={2}>
         {message}
       </Typography>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Undo delete"
-        hitSlop={8}
+        accessibilityLabel={accessibilityLabel}
         onPress={onUndo}
-        className="flex-row items-center gap-1.5 active:opacity-60">
-        <Icon icon={Undo2} color="success" size={14} />
-        <Typography type="body-sm" weight="semibold" className="text-success">
-          Undo
-        </Typography>
+        className="min-h-12 justify-center px-3.5 active:opacity-60">
+        <Typography className="type-button text-hero-amber-text">Undo</Typography>
       </Pressable>
     </View>
   );
