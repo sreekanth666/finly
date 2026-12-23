@@ -1,13 +1,13 @@
-import { router } from 'expo-router';
-import { Switch, Typography } from 'heroui-native';
-import { ArrowLeft, Fingerprint, KeyRound, TriangleAlert } from '@/components/icons';
+import { Typography } from 'heroui-native';
+import { TriangleAlert } from '@/components/icons';
 import { useState } from 'react';
-import { Alert, ScrollView, View } from 'react-native';
+import { Alert, View } from 'react-native';
 
+import { ErrorState } from '@/components/error-state';
+import { GroupCard } from '@/components/group-card';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
-import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
+import { SettingsHeading, SettingsScreenFrame } from '@/components/settings-screen';
+import { ToggleRow } from '@/components/toggle';
 import { useDbQuery } from '@/db/live';
 import { getFlag, getSetting, setFlag } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
@@ -90,84 +90,60 @@ export default function SecuritySettingsScreen() {
   const failure = encrypt.errorMessage ?? decrypt.errorMessage ?? toggleLock.errorMessage;
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-1 px-3 pt-2">
-        <IconButton icon={ArrowLeft} label="Back" onPress={() => router.back()} />
-        <Typography type="body" weight="semibold">
-          Security
+    <SettingsScreenFrame title="Security">
+      {state.error !== null && <ErrorState error={state.error} onRetry={state.refetch} />}
+
+      <SettingsHeading label="App lock" />
+      <GroupCard>
+        <ToggleRow
+          label="Require unlock"
+          description="On opening, and on returning after a minute away."
+          value={state.data?.appLock ?? false}
+          isDisabled={state.data === undefined}
+          onValueChange={(next) => {
+            void toggleLock.run(next).then(() => state.refetch());
+          }}
+          accessibilityLabel="Require unlock to open Finly"
+        />
+      </GroupCard>
+
+      <SettingsHeading label="Encryption" />
+      <GroupCard>
+        <ToggleRow
+          label={state.data?.encrypted === true ? 'Database is encrypted' : 'Encrypt the database'}
+          description={
+            busy
+              ? 'Rewriting the database…'
+              : 'Protects your data if the phone is lost or the storage is read directly.'
+          }
+          value={state.data?.encrypted ?? false}
+          isDisabled={busy || state.data === undefined}
+          onValueChange={(next) => (next ? confirmEncrypt() : confirmDecrypt())}
+          accessibilityLabel="Encrypt the database"
+        />
+      </GroupCard>
+
+      {/* §10's device-loss risk cuts both ways once a key is involved, and
+          that belongs in front of the user rather than in a doc. */}
+      <View className="flex-row items-start gap-3 rounded-3xl bg-surface p-5">
+        <Icon icon={TriangleAlert} color="warning" size={20} />
+        <Typography className="type-caption flex-1 text-muted">
+          The key is held in this device&apos;s keychain, never in the database and never anywhere
+          else. If the keychain is lost — some restores, some factory resets — an export is the only
+          way back. Keep a recent backup.
         </Typography>
       </View>
 
-      <ScrollView
-        contentContainerClassName="gap-6 px-5 pb-8 pt-4"
-        showsVerticalScrollIndicator={false}>
-        <View className="gap-3">
-          <SectionHeader label="App lock" />
-          <View className="flex-row items-center gap-3 rounded-3xl bg-surface px-4 py-3.5">
-            <Icon icon={Fingerprint} color="accent" size={18} />
-            <View className="flex-1 gap-0.5">
-              <Typography type="body-sm" weight="semibold">
-                Require unlock
-              </Typography>
-              <Typography type="body-xs" color="muted">
-                On opening, and on returning after a minute away.
-              </Typography>
-            </View>
-            <Switch
-              isSelected={state.data?.appLock ?? false}
-              onSelectedChange={(next) => {
-                void toggleLock.run(next).then(() => state.refetch());
-              }}
-              accessibilityLabel="Require unlock to open Finly"
-            />
-          </View>
-        </View>
-
-        <View className="gap-3">
-          <SectionHeader label="Encryption" />
-          <View className="flex-row items-center gap-3 rounded-3xl bg-surface px-4 py-3.5">
-            <Icon icon={KeyRound} color={state.data?.encrypted === true ? 'accent' : 'muted'} size={18} />
-            <View className="flex-1 gap-0.5">
-              <Typography type="body-sm" weight="semibold">
-                {state.data?.encrypted === true ? 'Database is encrypted' : 'Encrypt the database'}
-              </Typography>
-              <Typography type="body-xs" color="muted">
-                {busy
-                  ? 'Rewriting the database…'
-                  : 'Protects your data if the phone is lost or the storage is read directly.'}
-              </Typography>
-            </View>
-            <Switch
-              isSelected={state.data?.encrypted ?? false}
-              isDisabled={busy || state.data === undefined}
-              onSelectedChange={(next) => (next ? confirmEncrypt() : confirmDecrypt())}
-              accessibilityLabel="Encrypt the database"
-            />
-          </View>
-
-          {/* §10's device-loss risk cuts both ways once a key is involved, and
-              that belongs in front of the user rather than in a doc. */}
-          <View className="flex-row items-start gap-3 rounded-3xl bg-surface p-4">
-            <Icon icon={TriangleAlert} color="warning" size={16} />
-            <Typography type="body-xs" color="muted" className="flex-1">
-              The key is held in this device&apos;s keychain, never in the database and never
-              anywhere else. If the keychain is lost — some restores, some factory resets — an
-              export is the only way back. Keep a recent backup.
-            </Typography>
-          </View>
-
-          {notice !== null && (
-            <Typography type="body-xs" className="px-1 text-success">
-              {notice}
-            </Typography>
-          )}
-          {failure !== null && (
-            <Typography type="body-xs" className="px-1 text-danger">
-              {failure}
-            </Typography>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      {notice !== null && (
+        <Typography accessibilityRole="alert" className="type-caption px-1 text-success">
+          {notice}
+        </Typography>
+      )}
+      {failure !== null && (
+        <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
+          {failure}
+        </Typography>
+      )}
+    </SettingsScreenFrame>
   );
 }

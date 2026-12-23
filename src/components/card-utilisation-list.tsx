@@ -8,13 +8,13 @@ import {
 } from '@/components/icons';
 import { Pressable, View } from 'react-native';
 
-import { Amount } from './amount';
 import { Icon } from './icon';
+import { InsightsCard } from './insights-card';
 import { Meter, type MeterTone } from './meter';
 
 import type { CardStanding } from '@/features/accounts/hooks';
 import type { UtilisationBand } from '@/domain/utilisation';
-import { absMinor, speakMinor } from '@/domain/money';
+import { absMinor, formatMinor, speakMinor, type Minor } from '@/domain/money';
 import type { AppColor } from '@/theme';
 
 export type UtilisationStatus = {
@@ -53,94 +53,113 @@ export const UTILISATION_STATUSES: Record<UtilisationBand, UtilisationStatus> = 
   },
 };
 
-/**
- * Class strings spelled out per position and per whether the row opens its
- * card, so the CSS compiler sees every one.
- */
-const ROWS = {
-  first: 'gap-2.5',
-  rest: 'gap-2.5 border-t border-border pt-4',
-  firstPressable: 'gap-2.5 active:opacity-60',
-  restPressable: 'gap-2.5 border-t border-border pt-4 active:opacity-60',
-} as const;
-
 export type CardUtilisationListProps = {
   cards: readonly CardStanding[];
   /** Opens a card. Without it the rows are figures only. */
   onPressCard?: (id: string) => void;
+  /** A heading inside the card, with an optional muted note beside it. */
+  title?: string;
+  trailing?: string;
 };
 
 /** "₹15,200 owed" for a tracked card (D20), "₹24,000" of cycle spend otherwise. */
-const spokenUse = (card: CardStanding): string =>
-  card.owedMinor === null
-    ? `${speakMinor(card.cycleSpendMinor)} of ${speakMinor(card.creditLimitMinor)} spent this cycle`
-    : card.owedMinor < 0
-      ? `${speakMinor(absMinor(card.owedMinor))} in credit, ${speakMinor(card.creditLimitMinor)} limit`
-      : `${speakMinor(card.owedMinor)} owed of ${speakMinor(card.creditLimitMinor)}`;
+const spokenUse = (card: CardStanding): string => {
+  const limit = card.creditLimitMinor > 0 ? speakMinor(card.creditLimitMinor) : null;
+  if (card.owedMinor === null) {
+    const spent = speakMinor(card.cycleSpendMinor);
+    return limit === null ? `${spent} spent this cycle` : `${spent} of ${limit} spent this cycle`;
+  }
+  const owed = speakMinor(absMinor(card.owedMinor));
+  if (card.owedMinor < 0) {
+    return limit === null ? `${owed} in credit` : `${owed} in credit, ${limit} limit`;
+  }
+  return limit === null ? `${owed} owed` : `${owed} owed of ${limit}`;
+};
 
-export function CardUtilisationList({ cards, onPressCard }: CardUtilisationListProps) {
+const whole = (value: Minor): string => formatMinor(value, { showFraction: false });
+
+/** The figure at the end of the card's name. */
+const shownUse = (card: CardStanding): string => {
+  const limit = card.creditLimitMinor > 0 ? whole(card.creditLimitMinor) : null;
+  if (card.owedMinor === null) {
+    const spent = whole(card.cycleSpendMinor);
+    return limit === null ? `${spent} this cycle` : `${spent} of ${limit}`;
+  }
+  const owed = whole(absMinor(card.owedMinor));
+  if (card.owedMinor < 0) return `${owed} in credit`;
+  return limit === null ? `${owed} owed` : `${owed} owed of ${limit}`;
+};
+
+const statementIn = (days: number): string =>
+  days === 0 ? 'Statement today' : days === 1 ? 'Statement tomorrow' : `Statement in ${days} days`;
+
+const ROWS = {
+  first: 'min-h-14 justify-center gap-2 py-2',
+  rest: 'min-h-14 justify-center gap-2 border-t border-border py-3',
+} as const;
+
+export function CardUtilisationList({
+  cards,
+  onPressCard,
+  title,
+  trailing,
+}: CardUtilisationListProps) {
   return (
-    <View className="gap-4 rounded-2xl bg-surface p-4">
+    <InsightsCard title={title} trailing={trailing}>
       {cards.map((card, index) => {
         /* The band comes from domain/utilisation.ts now — the thresholds used to
            be magic numbers here, where nothing could test them. */
         const status = UTILISATION_STATUSES[card.band];
         const percent = Math.round(card.utilisation * 100);
-        const isFirst = index === 0;
-        const label = `${card.name}: ${spokenUse(card)}, ${status.label}, ${card.daysToStatement} days to statement`;
+        /* A card with no limit can owe, but has nothing to be a share of. */
+        const hasLimit = card.creditLimitMinor > 0;
+        const statement = card.statementDay === null ? null : statementIn(card.daysToStatement);
+        const label = [
+          `${card.name}: ${spokenUse(card)}`,
+          hasLimit ? `${percent} percent, ${status.label}` : 'no limit set',
+          statement,
+        ]
+          .filter(Boolean)
+          .join(', ');
 
         const content = (
           <>
-            <View className="flex-row items-center justify-between gap-3">
-              <Typography type="body-sm" weight="semibold" className="flex-1" truncate>
-                {card.name}
-              </Typography>
-              <Typography type="body-xs" color="muted">
-                {card.daysToStatement === 1 ? '1 day to statement' : `${card.daysToStatement}d to statement`}
-              </Typography>
-              {onPressCard !== undefined && <Icon icon={ChevronRight} color="muted" size={14} />}
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1 flex-row flex-wrap items-center justify-between gap-x-3">
+                <Typography className="type-body shrink" numberOfLines={1}>
+                  {card.name}
+                </Typography>
+                <Typography className="type-amount">{shownUse(card)}</Typography>
+              </View>
+              {onPressCard !== undefined && <Icon icon={ChevronRight} color="muted" size={18} />}
             </View>
 
-            <Meter progress={card.utilisation} tone={status.meter} />
+            {hasLimit && <Meter progress={card.utilisation} tone={status.meter} />}
 
-            <View className="flex-row items-center justify-between gap-3">
-              <View className="flex-row items-center gap-1.5">
-                <Icon icon={status.icon} color={status.iconTone} size={12} />
-                <Typography type="body-xs" className={status.text}>
-                  {`${status.label} · ${percent}%`}
-                </Typography>
-              </View>
-
-              <View className="flex-row items-center gap-1">
-                <Amount
-                  value={card.owedMinor === null ? card.cycleSpendMinor : absMinor(card.owedMinor)}
-                  className="type-amount-sm text-foreground"
-                  fractionClassName="type-amount-sm"
-                  showFraction={false}
-                />
-                <Typography type="body-xs" color="muted">
-                  {card.owedMinor === null ? 'of' : card.owedMinor < 0 ? 'in credit ·' : 'owed of'}
-                </Typography>
-                <Amount
-                  value={card.creditLimitMinor}
-                  className="type-amount-sm text-muted"
-                  showFraction={false}
-                />
-              </View>
+            <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              {hasLimit ? (
+                <View className="flex-row items-center gap-1.5">
+                  <Icon icon={status.icon} color={status.iconTone} size={14} />
+                  <Typography className={`type-caption ${status.text}`}>
+                    {`${status.label} · ${percent}%`}
+                  </Typography>
+                </View>
+              ) : (
+                <Typography className="type-caption text-muted">No limit set</Typography>
+              )}
+              {statement !== null && (
+                <Typography className="type-caption text-muted">{statement}</Typography>
+              )}
             </View>
           </>
         );
 
+        const className = index === 0 ? ROWS.first : ROWS.rest;
+
         /* The bar and the icon are both visual; the label carries the same
            information in words for a screen reader. */
         return onPressCard === undefined ? (
-          <View
-            key={card.id}
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityValue={{ min: 0, max: 100, now: percent }}
-            accessibilityLabel={label}
-            className={isFirst ? ROWS.first : ROWS.rest}>
+          <View key={card.id} accessible accessibilityLabel={label} className={className}>
             {content}
           </View>
         ) : (
@@ -149,11 +168,11 @@ export function CardUtilisationList({ cards, onPressCard }: CardUtilisationListP
             accessibilityRole="button"
             accessibilityLabel={`${label}. Open card`}
             onPress={() => onPressCard(card.id)}
-            className={isFirst ? ROWS.firstPressable : ROWS.restPressable}>
+            className={`${className} active:opacity-60`}>
             {content}
           </Pressable>
         );
       })}
-    </View>
+    </InsightsCard>
   );
 }

@@ -51,6 +51,32 @@ describe('the generated migration', () => {
   });
 });
 
+describe('accounts.payment_due_day', () => {
+  it('is added as a plain nullable column', () => {
+    const column = (
+      db.prepare('pragma table_info(accounts)').all() as {
+        name: string;
+        type: string;
+        notnull: number;
+      }[]
+    ).find((row) => row.name === 'payment_due_day');
+
+    expect(column).toMatchObject({ type: 'INTEGER', notnull: 0 });
+  });
+
+  it('is empty on a row written without it, as every existing account is', () => {
+    db.exec(
+      `insert into accounts (id,name,type,color_token,sort_order,is_archived,created_at,updated_at)
+       values ('a-old','Bank','bank','accent',1,0,${NOW},${NOW})`,
+    );
+
+    const row = db.prepare("select payment_due_day from accounts where id = 'a-old'").get() as {
+      payment_due_day: number | null;
+    };
+    expect(row.payment_due_day).toBeNull();
+  });
+});
+
 describe('the constraints SQLite can express (§5)', () => {
   it('refuses an expense of zero or less', () => {
     expect(

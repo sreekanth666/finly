@@ -12,7 +12,7 @@ import {
   type ColorProp,
 } from 'react-native-android-widget';
 
-import type { WidgetPalette } from './palette';
+import type { WidgetPalette, WidgetPalettes } from './palette';
 import type { WidgetState } from './read';
 
 import type { GlanceTone } from '@/domain/glance';
@@ -30,13 +30,16 @@ const homeUri = () => deepLink(appScheme(), '/');
 const addExpenseUri = () => deepLink(appScheme(), 'expense/new');
 
 /* Font families the config plugin copies into the Android assets, by file name.
-   The same faces as the Balance screen: Inter Bold for money, Medium for labels. */
-const FONT_FIGURE = 'Inter-Bold';
-const FONT_LABEL = 'Inter-Medium';
+   The figure face holds only Latin and currency symbols: money, never names. */
+const FONT_FIGURE = 'AnekLatinFigure-Bold';
+const FONT_LABEL = 'AnekLatin-Medium';
 
-const RADIUS = 24;
-const LINE_HEIGHT = 6;
-const BUTTON_SIZE = 44;
+const RADIUS = 28;
+/* The smallest size is 110dp tall. This, one line of figure and the two label
+   lines come to about 95dp, which leaves room for larger system text. */
+const PADDING_VERTICAL = 12;
+const LINE_HEIGHT = 8;
+const BUTTON_SIZE = 48;
 
 type Props = {
   state: WidgetState;
@@ -48,6 +51,17 @@ type Painted = {
   state: WidgetState;
   palette: WidgetPalette;
 };
+
+/**
+ * What the renderer is handed: one tree per theme, for Android to choose from.
+ * Plain calls rather than a component, because the pair is not an element.
+ */
+export function renderMonthGlance(state: WidgetState, palettes: WidgetPalettes | null) {
+  return {
+    light: <MonthGlanceWidget state={state} palette={palettes?.light ?? null} />,
+    dark: <MonthGlanceWidget state={state} palette={palettes?.dark ?? null} />,
+  };
+}
 
 export function MonthGlanceWidget({ state, palette }: Props) {
   /* Only before the app has ever run — the palette is cached on first launch.
@@ -72,10 +86,10 @@ export function MonthGlanceWidget({ state, palette }: Props) {
         width: 'match_parent',
         height: 'match_parent',
         flexDirection: 'column',
-        backgroundColor: palette.surface,
+        backgroundColor: palette.hero,
         borderRadius: RADIUS,
         paddingHorizontal: 20,
-        paddingVertical: 18,
+        paddingVertical: PADDING_VERTICAL,
       }}
     >
       <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'flex-start' }}>
@@ -92,8 +106,12 @@ export function MonthGlanceWidget({ state, palette }: Props) {
       {state.kind === 'glance' && (
         <UsageLine
           fill={state.glance.fill}
-          percent={state.glance.percent}
-          color={toneColor(state.glance.tone, palette)}
+          caption={
+            state.glance.percent === null
+              ? 'Over budget'
+              : `${state.glance.percent}% of ${formatMinor(state.glance.available, { currency: state.currency, showFraction: false })}`
+          }
+          tone={state.glance.tone}
           palette={palette}
         />
       )}
@@ -101,11 +119,18 @@ export function MonthGlanceWidget({ state, palette }: Props) {
   );
 }
 
+/**
+ * The figure does not wrap or shrink by itself, and the narrowest widget leaves
+ * it about 160dp beside the button, so a longer amount starts smaller.
+ */
+const figureSize = (text: string): number =>
+  text.length <= 9 ? 34 : text.length <= 11 ? 28 : 22;
+
 function Eyebrow({ state, palette }: Painted) {
   return (
     <TextWidget
-      text={state.kind === 'unavailable' ? 'FINLY' : formatPeriodMonth(state.period).toUpperCase()}
-      style={{ fontFamily: FONT_LABEL, fontSize: 11, letterSpacing: 1.4, color: palette.muted }}
+      text={state.kind === 'unavailable' ? 'Finly' : formatPeriodMonth(state.period)}
+      style={{ fontFamily: FONT_LABEL, fontSize: 15, color: palette.heroMuted }}
     />
   );
 }
@@ -117,31 +142,26 @@ function Headline({ state, palette }: Painted) {
         text={state.kind === 'locked' ? 'Locked' : 'Open Finly to see this month'}
         maxLines={1}
         truncate="END"
-        style={{ marginTop: 8, fontFamily: FONT_LABEL, fontSize: 15, color: palette.muted }}
+        style={{ marginTop: 8, fontFamily: FONT_LABEL, fontSize: 16, color: palette.heroForeground }}
       />
     );
   }
 
-  const { glance, currency } = state;
+  const figure = formatMinor(state.glance.spent, { currency: state.currency, showFraction: false });
   return (
-    <FlexWidget style={{ flexDirection: 'column' }}>
-      <TextWidget
-        text={formatMinor(glance.spent, { currency, showFraction: false })}
-        maxLines={1}
-        style={{
-          marginTop: 6,
-          fontFamily: FONT_FIGURE,
-          fontSize: 28,
-          letterSpacing: -0.5,
-          color: palette.foreground,
-        }}
-      />
-      <TextWidget
-        text={`of ${formatMinor(glance.available, { currency, showFraction: false })}`}
-        maxLines={1}
-        style={{ marginTop: 2, fontFamily: FONT_LABEL, fontSize: 13, color: palette.muted }}
-      />
-    </FlexWidget>
+    <TextWidget
+      text={figure}
+      maxLines={1}
+      /* Already the largest thing here; scaled up it would push the line out. */
+      allowFontScaling={false}
+      style={{
+        marginTop: 2,
+        fontFamily: FONT_FIGURE,
+        fontSize: figureSize(figure),
+        letterSpacing: -0.6,
+        color: palette.heroForeground,
+      }}
+    />
   );
 }
 
@@ -155,12 +175,12 @@ function AddButton({ palette }: { palette: WidgetPalette }) {
         width: BUTTON_SIZE,
         height: BUTTON_SIZE,
         borderRadius: BUTTON_SIZE / 2,
-        backgroundColor: palette.accent,
+        backgroundColor: palette.heroForeground,
         justifyContent: 'center',
         alignItems: 'center',
       }}
     >
-      <SvgWidget svg={plusIcon(palette.onAccent)} style={{ width: 20, height: 20 }} />
+      <SvgWidget svg={plusIcon(palette.hero)} style={{ width: 22, height: 22 }} />
     </FlexWidget>
   );
 }
@@ -172,15 +192,22 @@ function AddButton({ palette }: { palette: WidgetPalette }) {
  */
 function UsageLine({
   fill,
-  percent,
-  color,
+  caption,
+  tone,
   palette,
 }: {
   fill: number;
-  percent: number | null;
-  color: ColorProp;
+  /** '52% of the budget', beside the line. */
+  caption: string;
+  tone: GlanceTone;
   palette: WidgetPalette;
 }) {
+  /* White while there is room, amber once the budget is running out or over:
+     red does not read on the green card. */
+  const healthy = tone === 'healthy';
+  const color: ColorProp = healthy ? palette.heroForeground : palette.heroAmber;
+  const textColor: ColorProp = healthy ? palette.heroForeground : palette.heroAmberText;
+
   return (
     <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', alignItems: 'center' }}>
       <FlexWidget
@@ -188,7 +215,7 @@ function UsageLine({
           flex: 1,
           height: LINE_HEIGHT,
           flexDirection: 'row',
-          backgroundColor: palette.track,
+          backgroundColor: palette.heroTrack,
           borderRadius: LINE_HEIGHT / 2,
         }}
       >
@@ -205,23 +232,12 @@ function UsageLine({
         {fill < 1 && <FlexWidget style={{ flex: 1 - fill, height: LINE_HEIGHT }} />}
       </FlexWidget>
       <TextWidget
-        text={percent === null ? 'Over' : `${percent}%`}
-        style={{ marginLeft: 12, fontFamily: FONT_FIGURE, fontSize: 13, color }}
+        text={caption}
+        maxLines={1}
+        style={{ marginLeft: 12, fontFamily: FONT_FIGURE, fontSize: 14, color: textColor }}
       />
     </FlexWidget>
   );
-}
-
-function toneColor(tone: GlanceTone, palette: WidgetPalette): ColorProp {
-  switch (tone) {
-    case 'healthy':
-      return palette.accent;
-    case 'high':
-      return palette.warning;
-    case 'critical':
-    case 'over':
-      return palette.danger;
-  }
 }
 
 /** Lucide's plus, stroked in the token the button's foreground uses. */

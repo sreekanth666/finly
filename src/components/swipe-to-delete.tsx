@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 import { Icon } from './icon';
+import { rowCorners } from './shapes';
 
 export type SwipeToDeleteProps = {
   children: ReactNode;
@@ -14,6 +15,13 @@ export type SwipeToDeleteProps = {
   /** What the revealed button says. The review inbox dismisses rather than deletes. */
   actionLabel?: string;
   actionIcon?: LucideIcon;
+  /**
+   * Giving either says the row is part of a card: the sliding layer paints the
+   * surface and both layers are clipped to the card's corners. Pass the same
+   * values as to the row.
+   */
+  first?: boolean;
+  last?: boolean;
 };
 
 /**
@@ -37,10 +45,13 @@ export function SwipeToDelete({
   onDelete,
   actionLabel = 'Delete',
   actionIcon = Trash2,
+  first,
+  last,
 }: SwipeToDeleteProps) {
   const ref = useRef<Swipeable>(null);
+  const inCard = first !== undefined || last !== undefined;
 
-  return (
+  const swipeable = (
     <Swipeable
       ref={ref}
       /* 1:1 with the finger. At 2 the row travelled half the distance of the
@@ -56,8 +67,8 @@ export function SwipeToDelete({
             ref.current?.close();
             onDelete();
           }}
-          className="my-1 ml-2 w-24 items-center justify-center rounded-2xl bg-danger active:opacity-60">
-          <Icon icon={actionIcon} color="danger-foreground" size={16} />
+          className={`w-24 items-center justify-center bg-danger active:opacity-60 ${inCard ? '' : 'my-1 ml-2 rounded-2xl'}`}>
+          <Icon icon={actionIcon} color="danger-foreground" size={20} />
           <Typography type="body-xs" weight="semibold" className="text-danger-foreground">
             {actionLabel}
           </Typography>
@@ -73,7 +84,7 @@ export function SwipeToDelete({
          * the first pixel of the drag, instead of the row sliding away to
          * uncover it. The sliding layer has to paint, and that is this
          * component's business rather than every row's. */
-        className="bg-background"
+        className={inCard ? 'bg-surface' : 'bg-background'}
         accessibilityActions={[{ name: 'delete', label: 'Delete' }]}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'delete') onDelete();
@@ -83,4 +94,7 @@ export function SwipeToDelete({
       </View>
     </Swipeable>
   );
+
+  if (!inCard) return swipeable;
+  return <View className={`overflow-hidden ${rowCorners(first, last)}`}>{swipeable}</View>;
 }

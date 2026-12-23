@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { Switch, Typography } from 'heroui-native';
-import { ArrowLeft, BookOpenText, Plus } from '@/components/icons';
+import { Typography } from 'heroui-native';
+import { BookOpenText, Plus } from '@/components/icons';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -9,8 +9,10 @@ import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { IconButton } from '@/components/icon-button';
 import { SafeAreaView } from '@/components/safe-area-view';
+import { ScreenHeader } from '@/components/screen-header';
 import { SwipeToDelete } from '@/components/swipe-to-delete';
 import { TemplateShare } from '@/components/template-share';
+import { Toggle } from '@/components/toggle';
 import { UndoToast } from '@/components/undo-toast';
 import type { TemplateListItem } from '@/db/repositories/templates';
 import { appHint } from '@/domain/txn-detect';
@@ -45,20 +47,20 @@ function TemplateRow({
   const used = item.timesMatched === 0 ? 'Not used yet' : item.timesMatched === 1 ? 'Read 1 new alert' : `Read ${item.timesMatched} new alerts`;
 
   return (
-    <View className="gap-3 rounded-2xl bg-surface px-4 py-3">
-      <View className="flex-row items-center gap-3">
+    <View className="gap-2 rounded-3xl bg-surface py-3 pl-5 pr-3">
+      <View className="flex-row items-center gap-2">
         <View className="flex-1 gap-0.5">
-          <Typography type="body-sm" weight="semibold" truncate>
+          <Typography type="body" weight="semibold" numberOfLines={2}>
             {item.name}
           </Typography>
-          <Typography type="body-xs" color="muted" truncate>
+          <Typography className="type-caption text-muted" numberOfLines={1}>
             {`${OUTCOME_WORDS[item.outcome]} · ${senderOf(item)}`}
           </Typography>
-          <Typography type="body-xs" color="muted">
+          <Typography className="type-caption text-muted">
             {used}
           </Typography>
         </View>
-        <Switch isSelected={item.isEnabled} onSelectedChange={onToggle} accessibilityLabel={`Use ${item.name}`} />
+        <Toggle value={item.isEnabled} onValueChange={onToggle} accessibilityLabel={`Use ${item.name}`} />
       </View>
       {isSharing ? (
         <TemplateShare
@@ -68,7 +70,13 @@ function TemplateRow({
           initiallyOpen
         />
       ) : (
-        <Button label="Send to the developer" tone="secondary" size="sm" onPress={() => setIsSharing(true)} />
+        <Button
+          label="Send to the developer"
+          tone="text"
+          size="sm"
+          className="self-start"
+          onPress={() => setIsSharing(true)}
+        />
       )}
     </View>
   );
@@ -91,25 +99,35 @@ export default function TemplatesScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-1 px-3 pt-2">
-        <IconButton icon={ArrowLeft} label="Back" onPress={() => router.back()} />
-        <Typography type="body" weight="semibold" className="flex-1">
-          Message formats
-        </Typography>
-        <IconButton icon={Plus} label="Teach a new format" onPress={() => navigate('/settings/templates/editor')} />
+      <View className="px-5">
+        <ScreenHeader
+          title="Formats you taught"
+          onBack={() => router.back()}
+          trailing={
+            <IconButton
+              icon={Plus}
+              label="Teach a new format"
+              onPress={() => navigate('/settings/templates/editor')}
+              className="-mr-3"
+            />
+          }
+        />
       </View>
 
       {templates.error !== null ? (
         <ErrorState error={templates.error} onRetry={templates.refetch} />
       ) : (
-        <ScrollView contentContainerClassName="gap-4 px-5 pb-8 pt-4" showsVerticalScrollIndicator={false}>
-          <Typography type="body-sm" color="muted">
+        <ScrollView contentContainerClassName="gap-3.5 px-5 pb-28 pt-3.5" showsVerticalScrollIndicator={false}>
+          <Typography type="body" color="muted">
             Formats you taught Finly. Each one only reads messages from the sender it was taught on, and switching
             one off puts its messages back to the usual reading.
           </Typography>
+          <Typography type="body" color="muted">
+            If Finly keeps misreading one bank’s messages, open one in the inbox and tap “Teach Finly this format”.
+          </Typography>
 
           {failure !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {failure}
             </Typography>
           )}
@@ -125,6 +143,8 @@ export default function TemplatesScreen() {
             (templates.data ?? []).map((item) => (
               <SwipeToDelete
                 key={item.id}
+                first
+                last
                 accessibilityLabel={item.name}
                 onDelete={async () => {
                   const outcome = await remove.run(item.id);
@@ -138,14 +158,20 @@ export default function TemplatesScreen() {
       )}
 
       {undoable !== null && (
-        <UndoToast
-          message={`Deleted “${undoable.name}”`}
-          onUndo={async () => {
-            await restore.run(undoable.id);
-            setUndoable(null);
-          }}
-          onExpire={() => setUndoable(null)}
-        />
+        /* In a plain view of its own: the safe area is padding, which an
+           absolutely placed child would ignore. */
+        <View>
+          <View className="absolute inset-x-0 bottom-0">
+            <UndoToast
+              message={`Deleted “${undoable.name}”`}
+              onUndo={async () => {
+                await restore.run(undoable.id);
+                setUndoable(null);
+              }}
+              onExpire={() => setUndoable(null)}
+            />
+          </View>
+        </View>
       )}
     </SafeAreaView>
   );

@@ -1,15 +1,19 @@
 import { router } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { CircleCheck, FileSpreadsheet, TriangleAlert, X } from '@/components/icons';
+import { Check, ChevronRight, CircleCheck, FileSpreadsheet, TriangleAlert, X } from '@/components/icons';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
 import { Amount } from '@/components/amount';
 import { Button } from '@/components/button';
+import { Chip } from '@/components/chip';
+import { StateMessage } from '@/components/empty-state';
+import { GroupCard } from '@/components/group-card';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
 import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
+import { ScreenHeader } from '@/components/screen-header';
+import { SettingsHeading } from '@/components/settings-screen';
+import { ToggleRow } from '@/components/toggle';
 import { StepIndicator } from '@/components/step-indicator';
 import { formatDateLong } from '@/domain/period';
 import { useAction } from '@/db/use-action';
@@ -36,52 +40,35 @@ const STEPS = ['Choose a file', 'Map columns', 'Preview', 'Done'];
 
 const PREVIEW_LIMIT = 6;
 
-/** Spelled out per state so the compiler sees every variant. */
-const CHIP = {
-  on: 'rounded-full border border-accent bg-accent px-3 py-1.5',
-  off: 'rounded-full border border-border bg-default px-3 py-1.5 active:opacity-60',
-} as const;
-
-const CHIP_LABEL = { on: 'text-accent-foreground', off: 'text-foreground' } as const;
-
-const ROW = {
-  first: 'gap-1 px-4 py-3',
-  rest: 'gap-1 border-t border-border px-4 py-3',
-} as const;
-
-function PreviewRow({ row, isFirst }: { row: ImportRow; isFirst: boolean }) {
+function PreviewRow({ row }: { row: ImportRow }) {
   const hasIssues = row.issues.length > 0;
 
   return (
-    <View className={isFirst ? ROW.first : ROW.rest}>
+    <View className="min-h-16 justify-center gap-0.5 py-2">
       <View className="flex-row items-center gap-2">
         <Icon
           icon={hasIssues ? TriangleAlert : CircleCheck}
-          color={hasIssues ? 'danger' : 'accent'}
-          size={14}
+          color={hasIssues ? 'danger' : 'link'}
+          size={18}
         />
-        <Typography type="body-sm" weight="medium" className="flex-1" truncate>
+        <Typography type="body" className="flex-1" numberOfLines={1}>
           {row.item.length > 0 ? row.item : '—'}
         </Typography>
         {row.amount === null ? (
-          <Typography type="body-sm" className="text-danger">
+          <Typography type="body" className="shrink text-danger" numberOfLines={1}>
             {row.rawAmount.length > 0 ? row.rawAmount : '—'}
           </Typography>
         ) : (
-          <Amount
-            value={row.amount}
-            className="type-amount-sm text-foreground"
-            fractionClassName="type-amount-sm"
-          />
+          <Amount value={row.amount} />
         )}
       </View>
 
-      <Typography type="body-xs" color="muted" truncate>
+      <Typography className="type-caption text-muted" numberOfLines={1}>
         {[row.date, row.account, row.category, row.note].filter(Boolean).join(' · ') || '—'}
       </Typography>
 
       {row.issues.map((issue) => (
-        <Typography key={issue} type="body-xs" className="text-danger">
+        <Typography key={issue} className="type-caption text-danger">
           {issue}
         </Typography>
       ))}
@@ -187,50 +174,47 @@ export default function ImportScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-1 px-3 pt-2">
-        <IconButton icon={X} label="Close" onPress={close} />
-        <Typography type="body" weight="semibold">
-          Import from CSV
-        </Typography>
-      </View>
-
-      <View className="px-5 py-4">
+      <View className="gap-3 px-5 pb-3">
+        <ScreenHeader
+          title="Import a spreadsheet"
+          onBack={close}
+          backIcon={X}
+          backLabel="Close"
+        />
         <StepIndicator steps={STEPS} current={step} />
       </View>
 
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-5 px-5 pb-6"
+        contentContainerClassName="gap-3.5 px-5 pb-6"
         showsVerticalScrollIndicator={false}>
         {/* ---- 1. Choose a file ---------------------------------------- */}
         {step === 0 && (
-          <View className="gap-3">
-            <SectionHeader label="Choose a file" />
+          <View className="gap-3.5">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Choose a CSV file"
               onPress={choose}
-              className="flex-row items-center gap-3 rounded-3xl bg-surface px-4 py-4 active:opacity-60">
-              <View className="size-9 items-center justify-center rounded-xl bg-surface-secondary">
-                <Icon icon={FileSpreadsheet} color="iris" size={16} />
-              </View>
-              <View className="flex-1 gap-0.5">
-                <Typography type="body-sm" weight="medium">
+              className="min-h-16 flex-row items-center gap-3 rounded-3xl bg-surface px-5 py-3 active:opacity-60">
+              <Icon icon={FileSpreadsheet} color="link" size={22} />
+              <View className="flex-1">
+                <Typography type="body" weight="semibold" numberOfLines={2}>
                   {file === null ? 'Pick a CSV file' : file.name}
                 </Typography>
-                <Typography type="body-xs" color="muted">
+                <Typography className="type-caption text-muted">
                   Exported from your spreadsheet or bank
                 </Typography>
               </View>
+              <Icon icon={ChevronRight} color="muted" size={18} />
             </Pressable>
 
             {pickError !== null && (
-              <Typography type="body-xs" className="text-danger px-1">
+              <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
                 {pickError}
               </Typography>
             )}
 
-            <Typography type="body-xs" color="muted" className="px-1">
+            <Typography className="type-caption px-1 text-muted">
               The first row is read as column names. Nothing is written until you have seen what
               will be imported.
             </Typography>
@@ -239,89 +223,64 @@ export default function ImportScreen() {
 
         {/* ---- 2. Map columns ------------------------------------------ */}
         {step === 1 && table && mapping && (
-          <View className="gap-4">
-            <SectionHeader
+          <View className="gap-3.5">
+            <SettingsHeading
               label="Which column is which"
-              trailing={
-                <Typography type="body-sm" color="muted">
-                  {`${table.headers.length} columns`}
-                </Typography>
-              }
+              trailing={`${table.headers.length} columns`}
             />
 
             {IMPORT_FIELDS.map((field) => (
               <View key={field} className="gap-2">
-                <View className="flex-row items-center gap-2">
-                  <Typography type="body-sm" weight="medium">
+                <View className="flex-row items-center gap-2 px-1">
+                  <Typography type="body" weight="semibold">
                     {IMPORT_FIELD_LABELS[field]}
                   </Typography>
                   {REQUIRED_FIELDS.includes(field) && (
-                    <Typography type="body-xs" color="muted">
-                      required
-                    </Typography>
+                    <Typography className="type-caption text-muted">required</Typography>
                   )}
                 </View>
 
                 <View className="flex-row flex-wrap gap-2">
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: mapping[field] === null }}
+                  <Chip
+                    compact
+                    label="Ignore"
+                    selected={mapping[field] === null}
                     onPress={() => assign(field, null)}
-                    className={mapping[field] === null ? CHIP.on : CHIP.off}>
-                    <Typography
-                      type="body-xs"
-                      weight="medium"
-                      className={mapping[field] === null ? CHIP_LABEL.on : CHIP_LABEL.off}>
-                      Ignore
-                    </Typography>
-                  </Pressable>
+                  />
 
                   {table.headers.map((header, column) => (
-                    <Pressable
+                    <Chip
+                      compact
                       key={header + column}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: mapping[field] === column }}
+                      label={header}
+                      className="max-w-full"
+                      selected={mapping[field] === column}
                       onPress={() => assign(field, column)}
-                      className={mapping[field] === column ? CHIP.on : CHIP.off}>
-                      <Typography
-                        type="body-xs"
-                        weight="medium"
-                        className={mapping[field] === column ? CHIP_LABEL.on : CHIP_LABEL.off}>
-                        {header}
-                      </Typography>
-                    </Pressable>
+                    />
                   ))}
                 </View>
               </View>
             ))}
 
-            <View className="gap-2 border-t border-border pt-4">
-              <View className="flex-row items-center gap-2">
-                <Typography type="body-sm" weight="medium">
+            <View className="gap-2 border-t border-border pt-3.5">
+              <View className="flex-row items-center gap-2 px-1">
+                <Typography type="body" weight="semibold">
                   Date format
                 </Typography>
                 {!orderConfident && (
-                  <Typography type="body-xs" className="text-warning">
-                    please check
-                  </Typography>
+                  <Typography className="type-caption text-warning">please check</Typography>
                 )}
               </View>
 
               <View className="flex-row flex-wrap gap-2">
                 {(Object.keys(DATE_ORDER_LABELS) as DateOrder[]).map((order) => (
-                  <Pressable
+                  <Chip
+                    compact
                     key={order}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: dateOrder === order }}
+                    label={DATE_ORDER_LABELS[order]}
+                    selected={dateOrder === order}
                     onPress={() => setDateOrder(order)}
-                    className={dateOrder === order ? CHIP.on : CHIP.off}>
-                    <Typography
-                      type="body-xs"
-                      weight="medium"
-                      className={dateOrder === order ? CHIP_LABEL.on : CHIP_LABEL.off}>
-                      {DATE_ORDER_LABELS[order]}
-                    </Typography>
-                  </Pressable>
+                  />
                 ))}
               </View>
 
@@ -329,12 +288,10 @@ export default function ImportScreen() {
                   month, silently. Showing the first date as it will actually be
                   read is the only way the user can catch that. */}
               {firstDatePreview !== null && (
-                <Typography type="body-xs" color="muted">
-                  {firstDatePreview}
-                </Typography>
+                <Typography className="type-caption px-1 text-muted">{firstDatePreview}</Typography>
               )}
               {!orderConfident && (
-                <Typography type="body-xs" className="text-warning">
+                <Typography className="type-caption px-1 text-warning">
                   Every date in this file could be read either way round. Check the example above
                   before continuing.
                 </Typography>
@@ -342,7 +299,7 @@ export default function ImportScreen() {
             </View>
 
             {!isMappingComplete(mapping) && (
-              <Typography type="body-xs" className="text-danger">
+              <Typography className="type-caption px-1 text-danger">
                 Date, Item and Amount all need a column — an expense can’t exist without them.
               </Typography>
             )}
@@ -351,66 +308,53 @@ export default function ImportScreen() {
 
         {/* ---- 3. Preview ---------------------------------------------- */}
         {step === 2 && (
-          <View className="gap-3">
-            <SectionHeader
-              label="What will be created"
-              trailing={
-                <Typography type="body-sm" color="muted">
-                  {`${summary.total} rows`}
-                </Typography>
-              }
-            />
+          <View className="gap-3.5">
+            <SettingsHeading label="What will be created" trailing={`${summary.total} rows`} />
 
             <View className="flex-row gap-3">
-              <View className="flex-1 gap-1 rounded-3xl bg-surface p-4">
-                <Typography type="body-xs" color="muted">
-                  Ready
-                </Typography>
-                <Typography type="h4" weight="bold" className="text-success">
-                  {String(summary.ready)}
-                </Typography>
+              <View className="flex-1 rounded-3xl bg-surface px-5 py-4">
+                <Typography className="type-caption text-muted">Ready</Typography>
+                <Typography className="type-total text-success">{String(summary.ready)}</Typography>
               </View>
-              <View className="flex-1 gap-1 rounded-3xl bg-surface p-4">
-                <Typography type="body-xs" color="muted">
-                  Skipped
-                </Typography>
+              <View className="flex-1 rounded-3xl bg-surface px-5 py-4">
+                <Typography className="type-caption text-muted">Skipped</Typography>
                 <Typography
-                  type="h4"
-                  weight="bold"
-                  className={summary.blocked > 0 ? 'text-danger' : 'text-muted'}>
+                  className={`type-total ${summary.blocked > 0 ? 'text-danger' : 'text-muted'}`}>
                   {String(summary.blocked)}
                 </Typography>
               </View>
             </View>
 
-            <View className="rounded-3xl bg-surface">
-              {rows.slice(0, PREVIEW_LIMIT).map((row, index) => (
-                <PreviewRow key={row.index} row={row} isFirst={index === 0} />
-              ))}
-            </View>
+            {rows.length > 0 && (
+              <GroupCard>
+                {rows.slice(0, PREVIEW_LIMIT).map((row) => (
+                  <PreviewRow key={row.index} row={row} />
+                ))}
+              </GroupCard>
+            )}
 
             {rows.length > PREVIEW_LIMIT && (
-              <Typography type="body-xs" color="muted" className="px-1">
+              <Typography className="type-caption px-1 text-muted">
                 {`and ${rows.length - PREVIEW_LIMIT} more rows`}
               </Typography>
             )}
 
             {plan !== null && (plan.newAccounts.length > 0 || plan.newCategories.length > 0) && (
-              <View className="gap-1 rounded-3xl bg-surface px-4 py-3">
-                <Typography type="body-sm" weight="semibold">
+              <View className="gap-1 rounded-3xl bg-surface px-5 py-4">
+                <Typography type="body" weight="semibold">
                   Will also be created
                 </Typography>
                 {plan.newAccounts.length > 0 && (
-                  <Typography type="body-xs" color="muted">
+                  <Typography className="type-caption text-muted">
                     {`${plan.newAccounts.length === 1 ? 'Account' : 'Accounts'}: ${plan.newAccounts.join(', ')}`}
                   </Typography>
                 )}
                 {plan.newCategories.length > 0 && (
-                  <Typography type="body-xs" color="muted">
+                  <Typography className="type-caption text-muted">
                     {`${plan.newCategories.length === 1 ? 'Category' : 'Categories'}: ${plan.newCategories.join(', ')}`}
                   </Typography>
                 )}
-                <Typography type="body-xs" color="muted">
+                <Typography className="type-caption text-muted">
                   Imported accounts are added as bank accounts — a statement doesn’t say what kind
                   it is, and a card needs a credit limit the file can’t supply.
                 </Typography>
@@ -418,36 +362,22 @@ export default function ImportScreen() {
             )}
 
             {plan !== null && plan.duplicates.length > 0 && (
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: skipDuplicates }}
-                onPress={() => setSkipDuplicates((current) => !current)}
-                className="gap-1 rounded-3xl bg-surface px-4 py-3 active:opacity-60">
-                <View className="flex-row items-center justify-between gap-3">
-                  <Typography type="body-sm" weight="semibold" className="flex-1">
-                    {`Skip ${plan.duplicates.length} that look already recorded`}
-                  </Typography>
-                  <Typography
-                    type="body-xs"
-                    weight="semibold"
-                    className={skipDuplicates ? 'text-success' : 'text-muted'}>
-                    {skipDuplicates ? 'Skipping' : 'Importing'}
-                  </Typography>
-                </View>
-                <Typography type="body-xs" color="muted">
-                  Same date, description and amount as an expense you already have. Two identical
-                  coffees on one day look the same as one imported twice, so this is your call.
-                </Typography>
-              </Pressable>
+              <ToggleRow
+                card
+                label={`Skip ${plan.duplicates.length} that look already recorded`}
+                description="Same date, description and amount as an expense you already have. Two identical coffees on one day look the same as one imported twice, so this is your call."
+                value={skipDuplicates}
+                onValueChange={setSkipDuplicates}
+              />
             )}
 
             {importAction.errorMessage !== null && (
-              <Typography type="body-xs" className="text-danger px-1">
+              <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
                 {importAction.errorMessage}
               </Typography>
             )}
 
-            <Typography type="body-xs" color="muted" className="px-1">
+            <Typography className="type-caption px-1 text-muted">
               Rows with a problem are skipped, not guessed at. Fix them in the spreadsheet and
               import again — nothing already recorded is touched either way.
             </Typography>
@@ -456,37 +386,35 @@ export default function ImportScreen() {
 
         {/* ---- 4. Done -------------------------------------------------- */}
         {step === 3 && (
-          <View className="items-center gap-3 py-10">
-            <View className="size-14 items-center justify-center rounded-full bg-surface">
-              <Icon icon={CircleCheck} color="accent" size={28} />
-            </View>
-            <Typography type="h5" weight="semibold">
-              {`${result?.imported ?? 0} expenses imported`}
-            </Typography>
-            <Typography type="body-sm" color="muted" align="center">
-              {/* What actually happened, not what was predicted. The design pass
-                  claimed a number here having written nothing at all. */}
-              {[
-                summary.blocked > 0 ? `${summary.blocked} rows had problems` : null,
-                (result?.skipped ?? 0) > 0 ? `${result?.skipped} looked already recorded` : null,
-                (result?.createdAccounts ?? 0) > 0
-                  ? `${result?.createdAccounts} accounts created`
-                  : null,
-                (result?.createdCategories ?? 0) > 0
-                  ? `${result?.createdCategories} categories created`
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(' · ') || 'Every row came across cleanly.'}
-            </Typography>
+          <View accessibilityLiveRegion="polite" className="px-3 py-10">
+            {/* What actually happened, not what was predicted. The design pass
+                claimed a number here having written nothing at all. */}
+            <StateMessage
+              icon={Check}
+              title={`${result?.imported ?? 0} expenses imported`}
+              description={
+                [
+                  summary.blocked > 0 ? `${summary.blocked} rows had problems` : null,
+                  (result?.skipped ?? 0) > 0 ? `${result?.skipped} looked already recorded` : null,
+                  (result?.createdAccounts ?? 0) > 0
+                    ? `${result?.createdAccounts} accounts created`
+                    : null,
+                  (result?.createdCategories ?? 0) > 0
+                    ? `${result?.createdCategories} categories created`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ') || 'Every row came across cleanly.'
+              }
+            />
           </View>
         )}
       </ScrollView>
 
-      <View className="flex-row gap-3 border-t border-border px-5 pt-3">
+      <View className="flex-row gap-3 px-5 py-3">
         {step > 0 && step < 3 && (
           <View className="flex-1">
-            <Button tone="secondary" label="Back" onPress={() => setStep((s) => s - 1)} />
+            <Button tone="secondary" size="lg" label="Back" onPress={() => setStep((s) => s - 1)} />
           </View>
         )}
 

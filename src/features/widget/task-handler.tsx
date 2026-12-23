@@ -10,8 +10,8 @@
 
 import type { WidgetTaskHandlerProps } from 'react-native-android-widget';
 
-import { MonthGlanceWidget, WIDGET_NAME } from './month-glance-widget';
-import { loadWidgetPalette } from './palette';
+import { renderMonthGlance, WIDGET_NAME } from './month-glance-widget';
+import { loadWidgetPalettes } from './palette';
 import { safeReadWidgetState } from './read';
 
 export async function widgetTaskHandler({
@@ -25,9 +25,7 @@ export async function widgetTaskHandler({
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
-      renderWidget(
-        <MonthGlanceWidget state={safeReadWidgetState()} palette={loadWidgetPalette()} />,
-      );
+      renderWidget(renderMonthGlance(safeReadWidgetState(), loadWidgetPalettes()));
       break;
     default:
       break;

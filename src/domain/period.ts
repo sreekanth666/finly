@@ -170,6 +170,15 @@ export const startOfLocalDay = (ms: number): number => {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 };
 
+/** The local day an instant falls in, half-open like `periodBounds`. */
+export function dayBounds(ms: number): { startMs: number; endMs: number } {
+  const date = new Date(ms);
+  return {
+    startMs: startOfLocalDay(ms),
+    endMs: new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime(),
+  };
+}
+
 /** 'YYYY-MM-DD' in local time — the key the transaction feed groups on. */
 export function dayKey(ms: number): string {
   const date = new Date(ms);
@@ -184,14 +193,14 @@ export function dayKey(ms: number): string {
 export const daysBetween = (fromMs: number, toMs: number): number =>
   Math.round((startOfLocalDay(toMs) - startOfLocalDay(fromMs)) / MS_PER_DAY);
 
-/** 'Today' | 'Yesterday' | 'Sun, 24 Aug' | 'Sun, 24 Aug 2025' */
+/** 'Today' | 'Yesterday' | 'Sun 24 Aug' | 'Sun 24 Aug 2025' */
 export function formatDayLabel(ms: number, now: number = Date.now()): string {
   const distance = daysBetween(ms, now);
   if (distance === 0) return 'Today';
   if (distance === 1) return 'Yesterday';
 
   const date = new Date(ms);
-  const base = `${WEEKDAYS_SHORT[date.getDay()]}, ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`;
+  const base = `${WEEKDAYS_SHORT[date.getDay()]} ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]}`;
   // The year is only worth the space once it stops being the obvious one.
   return date.getFullYear() === new Date(now).getFullYear() ? base : `${base} ${date.getFullYear()}`;
 }
@@ -217,7 +226,18 @@ export function formatDateLong(ms: number): string {
   return `${WEEKDAYS_SHORT[date.getDay()]}, ${date.getDate()} ${MONTHS_SHORT[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-/** '11:23', 24-hour, as the transaction rows show it. */
+/** '3:02 pm', from an hour of 0–23 and a minute. */
+export function formatHourMinute(hour: number, minute: number): string {
+  return `${hour % 12 === 0 ? 12 : hour % 12}:${pad2(minute)} ${hour < 12 ? 'am' : 'pm'}`;
+}
+
+/** '3:02 pm', as screens show a time. */
+export function formatClock(ms: number): string {
+  const date = new Date(ms);
+  return formatHourMinute(date.getHours(), date.getMinutes());
+}
+
+/** '15:02', 24-hour, as a saved bank message is stamped. */
 export function formatTime(ms: number): string {
   const date = new Date(ms);
   return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;

@@ -21,8 +21,15 @@ export type AmountProps = {
   fractionClassName?: string;
   /** `always` renders a leading + for positive values, e.g. money returning. */
   sign?: MoneySign;
-  /** Whole-rupee figures in the design drop the paise entirely. */
-  showFraction?: boolean;
+  /**
+   * Whole-rupee figures in the design drop the paise entirely. `auto` shows
+   * them only when there are some, as the boards' lists do.
+   */
+  showFraction?: boolean | 'auto';
+  /** One line that shrinks rather than clips, for the big figures. */
+  fit?: boolean;
+  /** Caps system text scaling, for rows and figures with a fixed height. */
+  maxFontSizeMultiplier?: number;
 };
 
 /**
@@ -38,13 +45,21 @@ export function Amount({
   fractionClassName = 'type-amount-cents',
   sign = 'negative',
   showFraction = true,
+  fit = false,
+  maxFontSizeMultiplier,
 }: AmountProps) {
-  const parts = formatMinorParts(value, { sign, showFraction });
+  const parts = formatMinorParts(value, { sign, showFraction: showFraction !== false });
+  const withFraction = showFraction === 'auto' ? Number(parts.fraction) !== 0 : showFraction;
 
   return (
-    <Typography className={className} accessibilityLabel={speakMinor(value)}>
+    <Typography
+      className={className}
+      accessibilityLabel={speakMinor(value)}
+      numberOfLines={fit ? 1 : undefined}
+      adjustsFontSizeToFit={fit}
+      maxFontSizeMultiplier={maxFontSizeMultiplier}>
       {`${parts.sign}${parts.symbol}${parts.whole}`}
-      {showFraction && <Text className={fractionClassName}>{`.${parts.fraction}`}</Text>}
+      {withFraction && <Text className={fractionClassName}>{`.${parts.fraction}`}</Text>}
     </Typography>
   );
 }

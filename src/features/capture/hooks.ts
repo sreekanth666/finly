@@ -16,6 +16,7 @@ import {
   recordCandidateAsCardPayment,
   type CardPaymentDecision,
   listPendingCandidates,
+  listTypedMatches,
   resolveCandidate,
   resolveCandidates,
   restoreCandidates,
@@ -30,8 +31,13 @@ import { forgetLabels, listLabelCounts } from '@/db/repositories/detector-labels
 import { getFlag, getSetting, setFlag, setSetting } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
 import { listActiveRules } from '@/db/repositories/rules';
-import { getActiveCurrency } from '@/domain/money';
-import { sectionOf, splitForAdd, type InboxSection } from '@/domain/txn-detect';
+import { getActiveCurrency, sumMinor, ZERO_MINOR, type Minor } from '@/domain/money';
+import {
+  readyToAdd,
+  sectionOf,
+  splitForAdd,
+  type InboxSection,
+} from '@/domain/txn-detect';
 import { shippedModel } from '@/domain/txn-detect/model/assess';
 import { modelDoubts, type ModelContext } from '@/domain/txn-detect/model/doubt';
 import type { Model } from '@/domain/txn-detect/model/weights-format';
@@ -52,9 +58,19 @@ const INBOX_TABLES: readonly TableName[] = [
 /** How many pending candidates one screen shows. More waits for the next pass. */
 const INBOX_LIMIT = 300;
 
-export type InboxCandidate = CandidateSummary & { modelDoubt: boolean };
+export type InboxCandidate = CandidateSummary & {
+  modelDoubt: boolean;
+  /**
+   * A typed-in expense this payment may already be. Looked for in Needs review
+   * only; such a candidate stays out of a batch add.
+   */
+  sameAs: { id: string; item: string; amountMinor: Minor; occurredAt: number } | null;
+};
 
-export type Inbox = Record<InboxSection, InboxCandidate[]>;
+export type Inbox = Record<InboxSection, InboxCandidate[]> & {
+  /** What one tap can add from Needs review. */
+  ready: { count: number; totalMinor: Minor };
+};
 
 /** The shipped model, or none if it cannot be read: the rules alone still sort the inbox. */
 function loadModel(): Model | null {
@@ -80,18 +96,62 @@ function withModel<T extends CandidateSummary>(candidate: T, context: ModelConte
   return { ...candidate, doubt: candidate.doubt || modelDoubt, modelDoubt };
 }
 
+/** The same match the review screen offers to link. */
+const sameAsTyped = (candidate: CandidateSummary, database: Db): InboxCandidate['sameAs'] =>
+  listTypedMatches({ ...candidate, accountId: candidate.account?.id ?? null }, database)[0] ?? null;
+
 const readInbox = (database: Db): Inbox => {
-  const inbox: Inbox = { review: [], maybe: [], money_in: [], filtered: [] };
+  const sections: Record<InboxSection, InboxCandidate[]> = {
+    review: [],
+    maybe: [],
+    money_in: [],
+    filtered: [],
+  };
   const context = readModelContext(database);
   for (const candidate of listPendingCandidates(INBOX_LIMIT, database)) {
     const read = withModel(candidate, context);
-    inbox[sectionOf(read)].push(read);
+    const section = sectionOf(read);
+    sections[section].push({
+      ...read,
+      sameAs: section === 'review' ? sameAsTyped(read, database) : null,
+    });
   }
-  return inbox;
+  return { ...sections, ready: readyToAdd(sections.review, getActiveCurrency().code) };
 };
 
+/* A typed expense can turn a waiting payment into a possible second copy. */
+const REVIEW_TABLES: readonly TableName[] = [...INBOX_TABLES, 'expenses'];
+
 export function useInbox() {
-  return useDbQuery<Inbox>('capture:inbox', INBOX_TABLES, readInbox);
+  return useDbQuery<Inbox>('capture:inbox', REVIEW_TABLES, readInbox);
+}
+
+export type ReviewSummary = {
+  /** Needs review and Maybe. */
+  count: number;
+  /** Their amounts, those in the app's currency only. */
+  totalMinor: Minor;
+  readyCount: number;
+  readyTotalMinor: Minor;
+};
+
+/** For the "N expenses detected" card. */
+export function useReviewSummary() {
+  return useDbQuery<ReviewSummary>('capture:summary', REVIEW_TABLES, (database) => {
+    const inbox = readInbox(database);
+    const waiting = [...inbox.review, ...inbox.maybe];
+    const currency = getActiveCurrency().code;
+    return {
+      count: waiting.length,
+      totalMinor: sumMinor(
+        waiting.map((candidate) =>
+          candidate.currency === currency ? (candidate.amountMinor ?? ZERO_MINOR) : ZERO_MINOR,
+        ),
+      ),
+      readyCount: inbox.ready.count,
+      readyTotalMinor: inbox.ready.totalMinor,
+    };
+  });
 }
 
 /** Whether detection is switched on — cheap, for the header button. */
@@ -196,7 +256,7 @@ export type CaptureSettings = {
   packages: string[];
   notify: boolean;
   retentionDays: number;
-  stats: { messages: number; pending: number };
+  stats: { messages: number; pending: number; lastAlertAt: number | null };
   /** D21: the model may move doubtful payments to Maybe. Off, it only scores them. */
   detectorEnabled: boolean;
   /** Senders the user's own choices have taught it something about. */

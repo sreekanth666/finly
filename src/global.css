@@ -3,6 +3,6 @@
 
 @import 'heroui-native/styles';
 
-/* Zenith design tokens — must come after heroui-native so it can override. */
+/* Finly design tokens — must come after heroui-native so it can override. */
 @import './theme/tokens.css';
 @import './theme/typography.css';

@@ -14,7 +14,7 @@ export type IconProps = {
  * Thin wrapper that paints a Lucide icon from a design token, so screens never
  * have to resolve a color themselves.
  */
-export function Icon({ icon: LucideGlyph, color = 'foreground', size = 22, strokeWidth = 1.8 }: IconProps) {
+export function Icon({ icon: LucideGlyph, color = 'foreground', size = 22, strokeWidth = 2 }: IconProps) {
   const value = useAppColor(color);
 
   return <LucideGlyph color={value} size={size} strokeWidth={strokeWidth} />;

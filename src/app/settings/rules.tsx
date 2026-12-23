@@ -1,17 +1,18 @@
 import { Typography } from 'heroui-native';
-import { ArrowLeft, CircleQuestionMark, LayoutTemplate, Plus } from '@/components/icons';
+import { CircleQuestionMark, LayoutTemplate, Plus } from '@/components/icons';
 import { router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { FlatList, View } from 'react-native';
 
 import { Button } from '@/components/button';
+import { GroupCard } from '@/components/group-card';
 import { IconButton } from '@/components/icon-button';
 import { RuleCard } from '@/components/rule-card';
 import { RuleTemplatesBanner } from '@/components/rule-templates-banner';
 import { RuleTemplatesSheet } from '@/components/rule-templates-sheet';
 import { RulesHelpSheet } from '@/components/rules-help-sheet';
 import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
+import { ScreenHeader } from '@/components/screen-header';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { setRuleEnabled } from '@/db/repositories/rules';
@@ -91,86 +92,77 @@ export default function RulesScreen() {
     ].filter((section) => section.rules.length > 0);
   }, [rules.data]);
 
+  const hasRules = (rules.data?.length ?? 0) > 0;
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="gap-5 pb-4">
-        <View className="flex-row items-center gap-1 px-3 pt-2">
-          <IconButton icon={ArrowLeft} label="Back" onPress={() => router.back()} />
-          <Typography type="body" weight="semibold" className="flex-1">
-            Rules
-          </Typography>
-          <IconButton
-            icon={CircleQuestionMark}
-            label="How rules work"
-            onPress={() => setIsHelpOpen(true)}
+      <View className="gap-2 px-5 pb-3">
+        <ScreenHeader
+          title="Auto-fill rules"
+          onBack={() => router.back()}
+          trailing={
+            <IconButton
+              icon={CircleQuestionMark}
+              label="How rules work"
+              onPress={() => setIsHelpOpen(true)}
+              className="-mr-3"
+            />
+          }
+        />
+
+        <View className="flex-row flex-wrap items-center justify-end gap-2">
+          {!showBanner && templatesDismissed.data !== undefined && (
+            <Button
+              icon={LayoutTemplate}
+              label="Templates"
+              size="sm"
+              tone="secondary"
+              accessibilityLabel="Rule templates"
+              onPress={() => setIsTemplatesOpen(true)}
+            />
+          )}
+          <Button
+            icon={Plus}
+            label="New"
+            size="sm"
+            accessibilityLabel="New rule"
+            onPress={() => navigate('/rule/new')}
           />
         </View>
-
-        <View className="gap-1 px-5">
-          <View className="flex-row items-center justify-end gap-3">
-            {!showBanner && templatesDismissed.data !== undefined && (
-              <Button
-                icon={LayoutTemplate}
-                label="Templates"
-                size="sm"
-                tone="secondary"
-                accessibilityLabel="Rule templates"
-                onPress={() => setIsTemplatesOpen(true)}
-              />
-            )}
-            <Button
-              icon={Plus}
-              label="New"
-              size="sm"
-              accessibilityLabel="New rule"
-              onPress={() => navigate('/rule/new')}
-            />
-          </View>
-          <Typography type="body-sm" color="muted">
+        {hasRules && (
+          <Typography type="body" color="muted">
             Checked top to bottom — the first match wins.
           </Typography>
-        </View>
-      </View>
-
-      {toggle.errorMessage !== null && (
-        <View className="px-5 pb-2">
-          <Typography type="body-xs" className="text-danger">
+        )}
+        {toggle.errorMessage !== null && (
+          <Typography accessibilityRole="alert" className="type-caption text-danger">
             {toggle.errorMessage}
           </Typography>
-        </View>
-      )}
+        )}
+      </View>
 
       <FlatList
         className="flex-1"
         data={sections}
         keyExtractor={(section) => section.id}
         renderItem={({ item: section }) => (
-          <View className="gap-3">
-            <SectionHeader
-              label={section.label}
-              trailing={
-                <Typography type="body-sm" color="muted">
-                  {section.rules.length === 1 ? '1 rule' : `${section.rules.length} rules`}
-                </Typography>
-              }
-            />
-
-            <View className="gap-3">
-              {section.rules.map((rule, index) => (
-                <RuleCard
-                  key={rule.id}
-                  rule={rule}
-                  categories={categories.data ?? []}
-                  accounts={accounts.data ?? []}
-                  rank={section.id === 'active' ? index + 1 : null}
-                  onToggle={(isEnabled) => toggleRule(rule.id, isEnabled)}
-                  onPress={() => navigate(`/rule/${rule.id}`)}
-                />
-              ))}
-            </View>
-          </View>
+          <GroupCard
+            heading={section.label}
+            trailing={section.rules.length === 1 ? '1 rule' : `${section.rules.length} rules`}>
+            {section.rules.map((rule, index) => (
+              <RuleCard
+                key={rule.id}
+                rule={rule}
+                categories={categories.data ?? []}
+                accounts={accounts.data ?? []}
+                rank={section.id === 'active' ? index + 1 : null}
+                onToggle={(isEnabled) => toggleRule(rule.id, isEnabled)}
+                onPress={() => navigate(`/rule/${rule.id}`)}
+              />
+            ))}
+          </GroupCard>
         )}
-        contentContainerClassName="gap-6 px-5 pb-8"
+        contentContainerClassName="gap-4 px-5 pb-8"
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           showBanner ? (
@@ -184,7 +176,7 @@ export default function RulesScreen() {
         ListEmptyComponent={
           rules.error !== null ? (
             <ErrorState error={rules.error} onRetry={rules.refetch} />
-          ) : (
+          ) : rules.data === undefined ? null : (
             <EmptyState
               icon={Plus}
               title="No rules yet"

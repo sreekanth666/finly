@@ -13,15 +13,15 @@ import { captureNative } from '@/features/capture/native';
 
 function Point({ icon, title, body }: { icon: LucideIcon; title: string; body: string }) {
   return (
-    <View className="flex-row gap-3 rounded-2xl bg-surface px-4 py-3.5">
+    <View className="flex-row gap-3 rounded-3xl bg-surface px-5 py-4">
       <View className="pt-0.5">
-        <Icon icon={icon} color="accent" size={18} />
+        <Icon icon={icon} color="link" size={22} />
       </View>
       <View className="flex-1 gap-1">
-        <Typography type="body-sm" weight="semibold">
+        <Typography type="body" weight="semibold">
           {title}
         </Typography>
-        <Typography type="body-xs" color="muted">
+        <Typography className="type-caption text-muted">
           {body}
         </Typography>
       </View>
@@ -68,21 +68,21 @@ export default function CaptureConsentScreen() {
       footer={
         <>
           {errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography className="type-caption text-danger">
               {errorMessage}
             </Typography>
           )}
           <View className="flex-row gap-3">
             <View className="flex-1">
-              <Button label="Not now" tone="secondary" onPress={() => router.back()} />
+              <Button className="flex-1" label="Not now" tone="secondary" onPress={() => router.back()} />
             </View>
             <View className="flex-1">
-              <Button label="Agree and continue" onPress={() => void agreeOnce.submit()} />
+              <Button className="flex-1" label="Agree and continue" onPress={() => void agreeOnce.submit()} />
             </View>
           </View>
         </>
       }>
-      <Typography type="body-sm" color="muted" className="pb-2">
+      <Typography type="body" color="muted" className="pb-2">
         Finly can fill in expenses from the payment alerts your bank, card and UPI apps send you. To do that it needs
         Android’s notification access, which you grant on the next screen.
       </Typography>

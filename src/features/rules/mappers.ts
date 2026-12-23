@@ -9,11 +9,18 @@
 import type { RuleDraft } from '@/components/rule-editor';
 import type { RuleInput } from '@/db/repositories/rules';
 import { resolveRuleTemplate, type RuleTemplate } from '@/domain/rule-templates';
-import type { Rule, RuleAction } from '@/domain/rules';
+import { suggestRuleName, type Rule, type RuleAction } from '@/domain/rules';
 
 const DEFAULT_PRIORITY = 50;
 
-export function draftToInput(draft: RuleDraft): RuleInput {
+/**
+ * @param names what the draft's category and account are called, used only to
+ * name a rule the user left unnamed.
+ */
+export function draftToInput(
+  draft: RuleDraft,
+  names: { categoryName?: string | null; accountName?: string | null } = {},
+): RuleInput {
   const actions: RuleAction[] = [];
 
   if (draft.categoryId !== null) {
@@ -29,7 +36,10 @@ export function draftToInput(draft: RuleDraft): RuleInput {
   const priority = Number(draft.priority);
 
   return {
-    name: draft.name,
+    name:
+      draft.name.trim() === ''
+        ? suggestRuleName(draft.conditions, actions, names)
+        : draft.name,
     priority: Number.isFinite(priority) && draft.priority.trim() !== '' ? priority : DEFAULT_PRIORITY,
     isEnabled: draft.isEnabled,
     matchMode: draft.matchMode,

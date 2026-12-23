@@ -1,10 +1,9 @@
 import { router, Stack } from 'expo-router';
-import { Typography } from 'heroui-native';
 import { Compass } from '@/components/icons';
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
 import { Button } from '@/components/button';
-import { Icon } from '@/components/icon';
+import { StateMessage } from '@/components/empty-state';
 import { SafeAreaView } from '@/components/safe-area-view';
 
 /**
@@ -19,17 +18,17 @@ export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: 'Not found' }} />
-      <SafeAreaView className="flex-1 items-center justify-center gap-3 bg-background px-8">
-        <Icon icon={Compass} color="muted" size={28} />
-        <Typography type="h4" weight="semibold">
-          There is nothing here
-        </Typography>
-        <Typography type="body-sm" color="muted" className="text-center">
-          That link does not point anywhere in Finly.
-        </Typography>
-        <View className="pt-2">
-          <Button label="Go to Balance" onPress={() => router.replace('/')} />
-        </View>
+      <SafeAreaView className="flex-1 bg-background">
+        <ScrollView contentContainerClassName="grow justify-center px-8 py-8">
+          <StateMessage
+            icon={Compass}
+            title="There is nothing here"
+            description="That link does not point anywhere in Finly.">
+            <View className="self-stretch pt-3">
+              <Button label="Go to Home" onPress={() => router.replace('/')} />
+            </View>
+          </StateMessage>
+        </ScrollView>
       </SafeAreaView>
     </>
   );

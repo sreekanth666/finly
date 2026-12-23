@@ -1,40 +1,54 @@
+import { Typography } from 'heroui-native';
 import type { LucideIcon } from '@/components/icons';
 import { forwardRef, type ReactNode } from 'react';
 import { Pressable, View, type ViewProps } from 'react-native';
 import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { FLOATING_BAR_GAP, FLOATING_BAR_HEIGHT } from './floating-bar';
 import { Icon } from './icon';
 
 import type { TabTriggerSlotProps } from 'expo-router/ui';
 
+/* The board's bar: 88 high, of which 20 is the air below the items. */
+const ITEMS_HEIGHT = 68;
+const MIN_BELOW = 20;
+/* Kept clear of the gesture pill when the inset is taller than that air. */
+const ABOVE_INSET = 4;
+
+const belowItems = (bottomInset: number): number => Math.max(MIN_BELOW, bottomInset + ABOVE_INSET);
+
+/** How much of the screen the bar takes, for what floats just above it. */
+export const tabBarHeight = (bottomInset: number): number =>
+  ITEMS_HEIGHT + belowItems(bottomInset);
+
 /**
- * The floating pill. Rendered through `<TabList asChild>`, so the triggers
- * stay direct children of the list — expo-router discovers them by walking the
- * element tree, and a wrapper component would hide them. Anything that is not
- * a `TabTrigger` (the add and Settings buttons) is ignored by that walk, which
- * is what lets them sit between the tabs.
+ * The docked bar. Rendered through `<TabList asChild>`, so the triggers stay
+ * direct children of the list — expo-router discovers them by walking the
+ * element tree, and a wrapper component would hide them. Anything that is not a
+ * `TabTrigger` (the add button) is ignored by that walk, which is what lets it
+ * sit between the tabs.
  *
- * Hidden while the keyboard is up. On Android an absolute bar would otherwise
- * ride up with the keyboard and sit on top of the Transactions search field.
- * It is hidden with `display: 'none'` rather than unmounted, so the tab state
- * and the triggers survive the keyboard coming and going.
+ * It takes layout space under the tab slot, so no screen has to reserve room
+ * for it. Hidden while the keyboard is up, where it would otherwise ride up and
+ * eat what little room is left. It is hidden with `display: 'none'` rather than
+ * unmounted, so the tab state and the triggers survive the keyboard coming and
+ * going.
  */
-export const FloatingTabBar = forwardRef<View, ViewProps & { children: ReactNode }>(
+export const TabBar = forwardRef<View, ViewProps & { children: ReactNode }>(
   ({ style, ...props }, ref) => {
     const insets = useSafeAreaInsets();
     const isKeyboardVisible = useKeyboardState((state) => state.isVisible);
+    const below = belowItems(insets.bottom);
 
     return (
       <View
         ref={ref}
-        className="absolute left-6 right-6 flex-row items-center justify-between rounded-full border border-border bg-surface px-2"
+        className="flex-row items-center border-t border-border bg-surface px-2 pt-2"
         style={[
           style,
           {
-            height: FLOATING_BAR_HEIGHT,
-            bottom: insets.bottom + FLOATING_BAR_GAP,
+            minHeight: ITEMS_HEIGHT + below,
+            paddingBottom: below,
             display: isKeyboardVisible ? 'none' : 'flex',
           },
         ]}
@@ -44,70 +58,78 @@ export const FloatingTabBar = forwardRef<View, ViewProps & { children: ReactNode
   },
 );
 
-FloatingTabBar.displayName = 'FloatingTabBar';
+TabBar.displayName = 'TabBar';
 
-export type TabIconProps = TabTriggerSlotProps & {
+/* Five equal columns have no room for much larger text. */
+const LABEL_MAX_SCALE = 1.2;
+
+/** Spelled out per state so the compiler sees both. */
+const TAB = {
+  idle: { pill: '', icon: 'muted', label: 'type-nav text-muted' },
+  focused: { pill: 'bg-surface-secondary', icon: 'link', label: 'type-nav-active text-link' },
+} as const;
+
+export type TabItemProps = TabTriggerSlotProps & {
   icon: LucideIcon;
   label: string;
 };
 
-/**
- * A tab: an icon in a 48pt hit target, filled when focused. Icon-only, so the
- * label is the accessibility label and nothing else.
- */
-export const TabIcon = forwardRef<View, TabIconProps>(
-  ({ icon, label, isFocused, style, ...props }, ref) => (
-    <Pressable
-      ref={ref}
-      accessibilityRole="tab"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: isFocused }}
-      className={`size-12 items-center justify-center rounded-full ${isFocused ? 'bg-foreground' : ''}`}
-      /**
-       * TabTrigger injects `flexDirection: 'row'` and `justifyContent:
-       * 'space-between'`, which lands after the className styles and pushes the
-       * icon off-centre. Override it last so the icon stays in the middle.
-       */
-      style={(state) => [
-        typeof style === 'function' ? style(state) : style,
-        { flexDirection: 'column', justifyContent: 'center' },
-      ]}
-      {...props}>
-      <Icon icon={icon} color={isFocused ? 'background' : 'muted'} size={22} />
-    </Pressable>
-  ),
+/** A tab: its icon in a pill when focused, its name underneath. */
+export const TabItem = forwardRef<View, TabItemProps>(
+  ({ icon, label, isFocused, style, ...props }, ref) => {
+    const state = isFocused ? TAB.focused : TAB.idle;
+
+    return (
+      <Pressable
+        ref={ref}
+        accessibilityRole="tab"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: isFocused }}
+        className="min-h-[52px] flex-1 items-center gap-0.5"
+        /**
+         * TabTrigger injects `flexDirection: 'row'` and `justifyContent:
+         * 'space-between'`, which lands after the className styles and lays the
+         * icon beside its label. Override it last so they stay stacked.
+         */
+        style={(pressed) => [
+          typeof style === 'function' ? style(pressed) : style,
+          { flexDirection: 'column', justifyContent: 'center' },
+        ]}
+        {...props}>
+        <View className={`h-8 w-14 items-center justify-center rounded-2xl ${state.pill}`}>
+          <Icon icon={icon} color={state.icon} size={22} />
+        </View>
+        <Typography
+          className={state.label}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          maxFontSizeMultiplier={LABEL_MAX_SCALE}>
+          {label}
+        </Typography>
+      </Pressable>
+    );
+  },
 );
 
-TabIcon.displayName = 'TabIcon';
+TabItem.displayName = 'TabItem';
 
-export type BarButtonProps = {
+export type AddButtonProps = {
   icon: LucideIcon;
   label: string;
   onPress: () => void;
 };
 
-/** The centre add button: the one filled-accent control in the bar. */
-export function AddButton({ icon, label, onPress }: BarButtonProps) {
+/** The centre column: the one filled-accent control in the bar. */
+export function AddButton({ icon, label, onPress }: AddButtonProps) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      className="size-12 items-center justify-center rounded-full bg-accent active:opacity-80">
-      <Icon icon={icon} color="accent-foreground" size={24} strokeWidth={2.2} />
-    </Pressable>
-  );
-}
-
-/** A destination that is not a tab (Settings): same footprint, never "selected". */
-export function BarLink({ icon, label, onPress }: BarButtonProps) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      className="size-12 items-center justify-center rounded-full active:opacity-60">
-      <Icon icon={icon} color="muted" size={22} />
-    </Pressable>
+    <View className="flex-1 items-center">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        className="h-14 w-[60px] items-center justify-center rounded-[22px] bg-accent active:opacity-80">
+        <Icon icon={icon} color="accent-foreground" size={26} strokeWidth={2.4} />
+      </Pressable>
+    </View>
   );
 }

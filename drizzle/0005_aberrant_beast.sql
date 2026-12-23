@@ -1,0 +1,1 @@
+ALTER TABLE `accounts` ADD `payment_due_day` integer;

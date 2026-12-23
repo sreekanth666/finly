@@ -37,6 +37,8 @@ export type AccountInput = {
   last4?: string | null;
   creditLimitMinor?: Minor | null;
   statementDay?: number | null;
+  /** Absent leaves a stored due day alone on update; null clears it. */
+  paymentDueDay?: number | null;
   colorToken: string;
 };
 
@@ -75,6 +77,11 @@ function validate(input: AccountInput): void {
     throw new ValidationError('statementDay', 'A statement day is between 1 and 31.');
   }
 
+  const due = input.paymentDueDay;
+  if (due != null && !(Number.isInteger(due) && due >= 1 && due <= 31)) {
+    throw new ValidationError('paymentDueDay', 'A payment due day is between 1 and 31.');
+  }
+
   if (input.type === 'credit_card' && (input.creditLimitMinor ?? 0) <= 0) {
     throw new ValidationError('creditLimit', 'A credit card needs a credit limit.');
   }
@@ -94,6 +101,9 @@ const normalise = (input: AccountInput) => {
     // quietly show up in utilisation, so they are dropped rather than stored.
     creditLimitMinor: isCard ? (input.creditLimitMinor ?? null) : null,
     statementDay: isCard ? (input.statementDay ?? null) : null,
+    ...(isCard && input.paymentDueDay === undefined
+      ? {}
+      : { paymentDueDay: isCard ? (input.paymentDueDay ?? null) : null }),
     /* A card turned into a bank account stops owing anything. Left alone, the
        anchor would come back to life if it were ever turned back. */
     ...(isCard ? {} : { openingOwedMinor: null, openingOwedAt: null }),
@@ -129,6 +139,18 @@ export function updateAccount(id: string, input: AccountInput, database: DbLike 
   database
     .update(accounts)
     .set({ ...normalise(input), updatedAt: Date.now() })
+    .where(eq(accounts.id, id))
+    .run();
+}
+
+/** Only the name, so an older row with an incomplete last4 can still be renamed. */
+export function renameAccount(id: string, name: string, database: DbLike = db): void {
+  const trimmed = name.trim();
+  if (trimmed.length === 0) throw new ValidationError('name', 'An account needs a name.');
+
+  database
+    .update(accounts)
+    .set({ name: trimmed, updatedAt: Date.now() })
     .where(eq(accounts.id, id))
     .run();
 }
@@ -211,34 +233,65 @@ export function findAccountByName(name: string, database: DbLike = db): AccountR
 
 export const creditLimitOf = (row: AccountRow): Minor => row.creditLimitMinor ?? asMinor(0);
 
+/** The fields a detected tail filled in; null for one that was left alone. */
+export type RememberedTail = { accountId: string; last4: string | null; issuer: string | null };
+
 /**
  * Remembers which card or account a detected tail belongs to (D17), on the
  * account itself rather than in a mapping table, so it is visible and editable
  * on the account screen. Never overwrites a last4 the user already typed, and
- * never fills in an issuer over one they chose.
+ * never fills in an issuer over one they chose. Returns what it wrote, for
+ * `forgetAccountTail`, or null when there was nothing to add.
  */
 export function rememberAccountTail(
   id: string,
   tail: string,
   issuer: string | null,
   database: DbLike = db,
-): void {
+): RememberedTail | null {
   const row = database.select().from(accounts).where(and(eq(accounts.id, id), alive)).get();
-  if (row === undefined) return;
+  if (row === undefined) return null;
 
   const digits = tail.replace(/\D/g, '').slice(-4);
   const hasLast4 = (row.last4 ?? '').trim().length > 0;
   const hasIssuer = (row.issuer ?? '').trim().length > 0;
-  if (digits.length < 3 || (hasLast4 && hasIssuer)) return;
+  if (digits.length < 3 || (hasLast4 && hasIssuer)) return null;
+
+  const written: RememberedTail = {
+    accountId: id,
+    last4: hasLast4 ? null : digits,
+    issuer: hasIssuer ? null : issuer,
+  };
 
   database
     .update(accounts)
     .set({
-      last4: hasLast4 ? row.last4 : digits,
-      issuer: hasIssuer || issuer === null ? row.issuer : issuer,
+      last4: written.last4 ?? row.last4,
+      issuer: written.issuer ?? row.issuer,
       updatedAt: Date.now(),
     })
     .where(eq(accounts.id, id))
+    .run();
+  return written;
+}
+
+/** Takes back what `rememberAccountTail` wrote, unless it was edited since. */
+export function forgetAccountTail(written: RememberedTail, database: DbLike = db): void {
+  const row = database
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.id, written.accountId), alive))
+    .get();
+  if (row === undefined) return;
+
+  database
+    .update(accounts)
+    .set({
+      last4: written.last4 !== null && row.last4 === written.last4 ? null : row.last4,
+      issuer: written.issuer !== null && row.issuer === written.issuer ? null : row.issuer,
+      updatedAt: Date.now(),
+    })
+    .where(eq(accounts.id, written.accountId))
     .run();
 }
 

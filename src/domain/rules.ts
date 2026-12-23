@@ -133,6 +133,35 @@ export function ruleInputProblem(
   return null;
 }
 
+const capitalise = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+
+/**
+ * A name for a rule the user did not name, from what it matches and what it
+ * fills in: "Swiggy to Food". The caller resolves ids to names.
+ */
+export function suggestRuleName(
+  conditions: readonly RuleCondition[],
+  actions: readonly RuleAction[],
+  names: { categoryName?: string | null; accountName?: string | null } = {},
+): string {
+  const value = conditions.map((condition) => condition.value.trim()).find((text) => text !== '');
+  const budget = actions.find((action) => action.type === 'set_counts_to_budget');
+  const has = (type: RuleAction['type']) => actions.some((action) => action.type === type);
+
+  const target =
+    (has('set_category') ? names.categoryName?.trim() : undefined) ||
+    (has('set_account') ? names.accountName?.trim() : undefined) ||
+    (budget?.type === 'set_counts_to_budget'
+      ? budget.countsToBudget
+        ? 'budget'
+        : 'outside budget'
+      : '');
+
+  if (value === undefined) return target === '' ? 'New rule' : `Fill ${target}`;
+  const subject = capitalise(value.slice(0, 40));
+  return target === '' ? subject : `${subject} to ${target}`;
+}
+
 /** How many of a set of expenses a rule would claim — the editor's preview. */
 export const countMatches = (
   rule: Pick<Rule, 'matchMode' | 'conditions'>,

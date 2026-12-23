@@ -123,6 +123,16 @@ function earliest(text: string): (Parts & { time: { hour: number; minute: number
 
 const fullYear = (year: number) => (year < 100 ? 2000 + year : year);
 
+/** Where the date that `readDate` reads is written, and what it says. */
+export function findDate(
+  text: string,
+): { index: number; end: number; year: number | null; month: number; day: number } | null {
+  const parts = earliest(text);
+  if (parts === null) return null;
+  const { index, end, month, day } = parts;
+  return { index, end, year: parts.year === null ? null : fullYear(parts.year), month, day };
+}
+
 export function readDate(text: string, receivedAt: number): DateReading {
   const fallback: DateReading = { occurredAt: receivedAt, confidence: 'fallback_received', implausible: false };
   const parts = earliest(text);

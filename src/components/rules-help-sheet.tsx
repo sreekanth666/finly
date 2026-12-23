@@ -1,9 +1,8 @@
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { BottomSheet, Typography } from 'heroui-native';
+import { Typography } from 'heroui-native';
 import { View } from 'react-native';
 
 import { Button } from './button';
-import { VERTICAL_ONLY_PAN } from './sheet-pan';
+import { Sheet } from './sheet';
 
 export type RulesHelpSheetProps = {
   isOpen: boolean;
@@ -49,7 +48,7 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
   {
     title: 'Getting the most out of them',
     lines: [
-      'Not sure where to start? Open a template from Settings → Rules — each is a finished rule for a common spend, with a note on why it’s built that way.',
+      'Not sure where to start? Open a template from Settings → Auto-fill rules — each is a finished rule for a common spend, with a note on why it’s built that way.',
       'Use “starts with” for a merchant name and “contains” for a keyword that shows up anywhere.',
       'Put a specific rule above a general one: “Swiggy Instamart” → Groceries at 80 catches those before “Swiggy” → Food at 50 sees them.',
       'Give overlapping rules different priorities — two at the same number have no guaranteed order.',
@@ -59,51 +58,29 @@ const SECTIONS: readonly { title: string; lines: readonly string[] }[] = [
   },
 ];
 
-/**
- * How rules work, from the "?" in the Rules header.
- *
- * Controlled from the screen and mounted for its whole life, for the reason
- * TransactionFilters gives: a sheet mounted on the same press that opens it
- * has not been laid out yet, gorhom drops the snap, and the first tap opens
- * nothing.
- */
+/** How rules work, from the "?" in the Rules header. */
 export function RulesHelpSheet({ isOpen, onOpenChange }: RulesHelpSheetProps) {
   return (
-    <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange}>
-      <BottomSheet.Portal>
-        <BottomSheet.Overlay />
-        {/* Pinned height and a bounded content container, as in
-            TransactionFilters: dynamic sizing mounts the sheet part-way up
-            before it has measured, and without the bound the scroll view
-            cannot scroll past the snap point. */}
-        <BottomSheet.Content
-          snapPoints={['85%']}
-          enableDynamicSizing={false}
-          enableOverDrag={false}
-          {...VERTICAL_ONLY_PAN}
-          contentContainerClassName="h-full">
-          <BottomSheetScrollView>
-            <View className="gap-5 pb-8">
-              <BottomSheet.Title>How rules work</BottomSheet.Title>
-
-              {SECTIONS.map((section) => (
-                <View key={section.title} className="gap-1.5">
-                  <Typography type="body-sm" weight="semibold">
-                    {section.title}
-                  </Typography>
-                  {section.lines.map((line) => (
-                    <Typography key={line} type="body-sm" color="muted">
-                      {line}
-                    </Typography>
-                  ))}
-                </View>
-              ))}
-
-              <Button label="Got it" onPress={() => onOpenChange(false)} />
-            </View>
-          </BottomSheetScrollView>
-        </BottomSheet.Content>
-      </BottomSheet.Portal>
-    </BottomSheet>
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      title="How rules work"
+      size="85%"
+      footer={<Button label="Got it" onPress={() => onOpenChange(false)} />}>
+      <View className="gap-5">
+        {SECTIONS.map((section) => (
+          <View key={section.title} className="gap-1.5">
+            <Typography type="body" weight="semibold">
+              {section.title}
+            </Typography>
+            {section.lines.map((line) => (
+              <Typography key={line} type="body" color="muted">
+                {line}
+              </Typography>
+            ))}
+          </View>
+        ))}
+      </View>
+    </Sheet>
   );
 }

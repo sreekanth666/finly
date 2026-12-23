@@ -1,20 +1,16 @@
-import { Switch, Typography } from 'heroui-native';
-import { CircleSlash2, Wallet, type LucideIcon } from '@/components/icons';
+import { Typography } from 'heroui-native';
 import { Pressable, View } from 'react-native';
 
-import { Icon } from './icon';
-
-import { iconFor } from './icon-registry';
+import { Toggle } from './toggle';
 
 import type { AccountRow, CategoryRow } from '@/db/schema';
 import type { Rule, RuleAction } from '@/domain/rules';
-import { describeConditions } from '@/features/rules/presentation';
-import { toAppColor, type AppColor } from '@/theme';
+import { describeConditions, summariseConditions } from '@/features/rules/presentation';
 
 export type RuleCardProps = {
   rule: Rule;
   /**
-   * Actions reference ids, so the card is handed the catalogue to resolve them
+   * Actions reference ids, so the row is handed the catalogue to resolve them
    * against rather than querying for itself — a list of twenty rules would
    * otherwise run forty lookups.
    */
@@ -36,98 +32,70 @@ const describeUsage = (timesApplied: number) => {
   return `Used ${timesApplied} ${timesApplied === 1 ? 'time' : 'times'}`;
 };
 
-type ActionPillProps = { icon: LucideIcon; tone: AppColor; label: string };
-
-const toActionPill = (
+const describeAction = (
   action: RuleAction,
   categories: readonly CategoryRow[],
   accounts: readonly AccountRow[],
-): ActionPillProps => {
+) => {
   switch (action.type) {
     case 'set_category': {
-      /* The referenced row can be missing — archived, or absent from a restored
-         backup. Saying so beats rendering a blank pill. */
+      /* The referenced row can be missing — absent from a restored backup.
+         Saying so beats leaving a gap in the sentence. */
       const category = categories.find((row) => row.id === action.categoryId);
-      return category === undefined
-        ? { icon: CircleSlash2, tone: 'muted', label: 'Missing category' }
-        : {
-            icon: iconFor(category.icon),
-            tone: toAppColor(category.colorToken, 'muted'),
-            label: category.name,
-          };
+      return category === undefined ? 'missing category' : `file under ${category.name}`;
     }
     case 'set_account': {
       const account = accounts.find((row) => row.id === action.accountId);
-      return { icon: Wallet, tone: 'muted', label: account?.name ?? 'Missing account' };
+      return account === undefined ? 'missing account' : `paid from ${account.name}`;
     }
     case 'set_counts_to_budget':
-      return action.countsToBudget
-        ? { icon: Wallet, tone: 'muted', label: 'Counts to budget' }
-        : { icon: CircleSlash2, tone: 'warning', label: 'Off budget' };
+      return action.countsToBudget ? 'counts to budget' : 'off budget';
   }
 };
 
-function ActionPill({ icon, tone, label }: ActionPillProps) {
-  return (
-    <View className="flex-row items-center gap-1.5 rounded-full bg-surface-secondary px-2.5 py-1">
-      <Icon icon={icon} color={tone} size={12} />
-      <Typography type="body-xs">{label}</Typography>
-    </View>
-  );
-}
+/** Past this many conditions the full sentence stops being readable in a row. */
+const FULL_SENTENCE_LIMIT = 2;
 
 /**
- * One rule: its place in the evaluation order, what it matches, what it fills
- * in, and how often it has earned its keep.
+ * One rule as a row of a card: its place in the evaluation order, what it
+ * matches and fills in as a sentence, and how often it has earned its keep.
  */
 export function RuleCard({ rule, categories, accounts, rank, onToggle, onPress }: RuleCardProps) {
   const { name, isEnabled, matchMode, conditions, actions, timesApplied } = rule;
-  const conditionText = describeConditions(conditions, matchMode);
+
+  const when =
+    conditions.length > FULL_SENTENCE_LIMIT
+      ? summariseConditions(conditions, matchMode)
+      : `When ${describeConditions(conditions, matchMode)}`;
+  const then = actions.map((action) => describeAction(action, categories, accounts)).join(' · ');
+  const usage = describeUsage(timesApplied);
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      className="gap-3 rounded-3xl bg-surface p-4 active:opacity-60">
-      <View className="flex-row items-center gap-3">
-        <View className="size-10 items-center justify-center rounded-xl bg-surface-secondary">
-          <Typography
-            type="body-sm"
-            weight="semibold"
-            className={rank === null ? 'text-muted' : 'text-foreground'}>
-            {rank === null ? '—' : rank}
-          </Typography>
-        </View>
-
+    <View className="flex-row items-center gap-2 py-1">
+      {/* The switch is a sibling, not a child, so it stays reachable on its own. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${rank === null ? 'Paused' : `Rule ${rank}`}: ${name}. ${when}. ${then}. ${usage}`}
+        onPress={onPress}
+        className="min-h-16 flex-1 flex-row items-center gap-3 py-2 active:opacity-60">
+        {rank !== null && (
+          <Typography className="type-body-sm min-w-5 text-muted">{rank}</Typography>
+        )}
         <View className="flex-1 gap-0.5">
-          <Typography type="body-sm" weight="semibold" truncate>
+          <Typography type="body" weight="semibold" numberOfLines={1}>
             {name}
           </Typography>
-          <Typography type="body-xs" color="muted" truncate>
-            {conditionText}
+          <Typography className="type-caption text-muted" numberOfLines={3}>
+            {when}
           </Typography>
+          <Typography className="type-caption" numberOfLines={2}>
+            {then}
+          </Typography>
+          <Typography className="type-caption text-muted">{usage}</Typography>
         </View>
+      </Pressable>
 
-        <Switch
-          isSelected={isEnabled}
-          onSelectedChange={onToggle}
-          accessibilityLabel={`Enable ${name}`}
-        />
-      </View>
-
-      <View className="flex-row items-center justify-between gap-3 border-t border-border pt-3">
-        <View className="flex-1 flex-row flex-wrap items-center gap-2">
-          {actions.map((action) => {
-            const pill = toActionPill(action, categories, accounts);
-
-            return <ActionPill key={`${action.type}-${pill.label}`} {...pill} />;
-          })}
-        </View>
-
-        <Typography type="body-xs" color="muted">
-          {describeUsage(timesApplied)}
-        </Typography>
-      </View>
-    </Pressable>
+      <Toggle value={isEnabled} onValueChange={onToggle} accessibilityLabel={`Enable ${name}`} />
+    </View>
   );
 }

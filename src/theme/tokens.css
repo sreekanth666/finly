@@ -1,186 +1,252 @@
 /**
- * Zenith design tokens: a calm palette built around one deep green.
+ * Finly design tokens, light and dark.
  *
- * Emerald (`--zenith-emerald`) is the brand accent and the colour of the home
- * card at rest; white text sits on it. Sage, ochre and coral are its softer
- * siblings for success, warning and danger, light enough to read as text on the
- * dark canvas. Body text is chalk rather than pure white, which is kept for text
- * on the emerald fill. Nothing in the set is neon.
+ * Every value is taken from the redesign boards, except the few noted below
+ * (iris and the chart hues), which the design has no equivalent for.
  *
  * This file is the ONLY place in the codebase where a raw color literal may
- * appear. Everything else — components, screens, JS — reads a semantic token,
- * either as a Tailwind utility (`bg-surface`, `text-muted`) or through
- * `useAppColor()` from `@/theme`.
+ * appear. Everything else reads a semantic token, either as a Tailwind utility
+ * (`bg-surface`, `text-muted`) or through `useAppColor()` from `@/theme`.
  *
  * HeroUI Native declares its semantic layer in
  * `heroui-native/lib/module/styles/variables.css` and derives the rest
- * (`*-hover`, `*-soft`, `background-secondary`, `border-tertiary`, the radius
- * scale, …) in `theme.css` via color-mix. Overriding the base vars below is
- * therefore enough to re-skin every HeroUI component.
+ * (`*-hover`, `*-soft`, the radius scale, …) in `theme.css`. Overriding the
+ * base vars here re-skins every HeroUI component.
  *
- * The app is locked to the dark theme (see `src/app/_layout.tsx`), so only the
- * dark variant is defined in full.
+ * The app follows the phone's theme. Uniwind needs both variants to declare the
+ * same set of variables. palette-contrast.test.ts reads this file.
  */
 
 @theme {
-/* --- Brand primitives ------------------------------------------------- */
---zenith-ink: #08090b; /* app canvas */
---zenith-graphite: #141619; /* cards, list groups */
---zenith-slate: #1c1f23; /* chips, icon tiles, inputs */
---zenith-steel: #262a2f; /* raised / tertiary surfaces */
---zenith-emerald: #2f7f49; /* brand accent fill: CTA, + button, active chip, meters */
---zenith-sage: #6fbf8a; /* success, positive amounts, small green text */
---zenith-ochre: #d4a35a; /* warning */
---zenith-coral: #d9686b; /* danger */
---zenith-iris: #8b8ed6; /* secondary accent: off-budget card, inline links */
---zenith-snow: #ffffff; /* text on the emerald fill */
---zenith-chalk: #eceeeb; /* body text */
---zenith-mist: #8b9099; /* secondary text */
---zenith-hairline: #24272c; /* borders, separators */
-
-/**
- * Deep tones for the home card's ground, one per budget-health role. Health
- * green is the accent emerald itself; the others are the status hues taken
- * down to the same depth, so white text holds on all three.
- */
---zenith-health-good: #2f7f49;
---zenith-health-watch: #8a682e;
---zenith-health-over: #903639;
-
-/**
- * Categorical chart hues.
- *
- * Deliberately NOT the brand accents. A categorical palette has to stay
- * separable under protanopia and deuteranopia, and the accents can't: they all
- * sit near OKLCH L 0.82, well above the 0.48–0.67 band a dark surface allows,
- * and the brand greens are barely distinguishable from each other to begin with.
- *
- * These five sit on the same hue angles as the brand where one exists (green
- * 139°, violet 280°, gold 77°, red 22°), stepped into the band with lightness
- * spread deliberately across it — under red-green CVD, lightness is most of
- * what is left to tell hues apart. Validated all-pairs against
- * --zenith-graphite: worst CVD ΔE 8.0, worst normal-vision ΔE 16.3, every
- * slot ≥ 3:1 contrast.
- *
- * A sixth slot fails the check. Fold the tail into an "Other" bucket instead
- * of inventing another hue — a generated one is indistinguishable from these
- * under CVD.
- */
---zenith-chart-green: #2e760d;
---zenith-chart-violet: #5a58c2;
---zenith-chart-gold: #bb8317;
---zenith-chart-teal: #009198;
---zenith-chart-red: #c84247;
-
-/* Mockup cards sit at ~20px; HeroUI derives xs…4xl from this. */
---radius: 0.75rem;
+  /* HeroUI derives xs…4xl from this: 3xl is the 24 card radius, 4xl the 32
+     sheet radius. */
+  --radius: 0.5rem;
+  --field-radius: 1.125rem;
+  /* HeroUI ships 0px, which would hide --field-border. Only inputs have one. */
+  --field-border-width: 1px;
 }
 
 @layer theme {
-  /**
-   * Uniwind requires every theme to declare the same set of variables, so the
-   * app-specific tokens are mirrored here. The app is pinned to dark, and
-   * these are fixed brand colors rather than mode-dependent ones, so light
-   * carries the same values.
-   */
   @variant light {
-    --iris: var(--zenith-iris);
-    --iris-foreground: var(--zenith-ink);
-    --income: var(--zenith-sage);
-    --expense: var(--zenith-chalk);
-    --health-good: var(--zenith-health-good);
-    --health-watch: var(--zenith-health-watch);
-    --health-over: var(--zenith-health-over);
-    --chart-1: var(--zenith-chart-green);
-    --chart-2: var(--zenith-chart-violet);
-    --chart-3: var(--zenith-chart-gold);
-    --chart-4: var(--zenith-chart-teal);
-    --chart-5: var(--zenith-chart-red);
+    --background: #edf2ee;
+    --foreground: #10211a;
+
+    --surface: #ffffff;
+    --surface-foreground: #10211a;
+    /* The soft green fill. */
+    --surface-secondary: #dcece3;
+    --surface-secondary-foreground: #10211a;
+    /* Disabled and meter track. */
+    --surface-tertiary: #cbd8d0;
+    --surface-tertiary-foreground: #10211a;
+
+    --overlay: #edf2ef;
+    --overlay-foreground: #10211a;
+    --backdrop: rgb(6 18 13 / 55%);
+
+    --muted: #4f6157;
+
+    --default: #dcece3;
+    --default-foreground: #10211a;
+
+    /* The accent FILL. Accent-coloured text and icons use --link. */
+    --accent: #0b5c3d;
+    --accent-foreground: #fbfefc;
+
+    --success: #0a6241;
+    --success-foreground: #fbfefc;
+    /* The amber text colour, so that `text-warning` reads on every ground. */
+    --warning: #4d3500;
+    --warning-foreground: #fff6dd;
+    --danger: #a3231b;
+    --danger-foreground: #fbfefc;
+
+    --field-background: #ffffff;
+    --field-foreground: #10211a;
+    --field-placeholder: #4f6157;
+    --field-border: #74867b;
+
+    --segment: #ffffff;
+    --segment-foreground: #10211a;
+
+    --border: #d9e2dc;
+    --separator: #d9e2dc;
+    --focus: #0a6241;
+    --link: #0a6241;
+
+    /* Cards are flat. */
+    --surface-shadow: 0 0 0 0 transparent inset;
+    --overlay-shadow: 0 0 0 0 transparent inset;
+    --field-shadow: 0 0 0 0 transparent inset;
+
+    /* --- App-specific semantics ---------------------------------------- */
+    --soft-foreground: #0a6241;
+    --sheet-border: #edf2ed;
+    --control-off: #74867b;
+
+    --hero: #0c3b2a;
+    --hero-foreground: #fbfefc;
+    --hero-muted: #bfd8cb;
+    --hero-track: #2f6350;
+    --hero-today: #7fa895;
+    --hero-amber: #ffc53d;
+    --hero-amber-text: #ffcf5c;
+
+    --amber: #ffe7a8;
+    --amber-foreground: #4d3500;
+    --amber-button-foreground: #fff6dd;
+    --on-amber: #2a1d00;
+
+    --bar-past: #8db8a3;
+
+    --swatch-accent: #0b5c3d;
+    --swatch-warning: #c98a00;
+    --swatch-iris: #3d6fb4;
+    --swatch-income: #8a4f8f;
+    --swatch-danger: #b4473f;
+
+    /* Stored in users' databases as icon colours, so they stay defined. */
+    --iris: #3d6fb4;
+    --iris-foreground: #fbfefc;
+    --income: #0a6241;
+    --expense: #10211a;
+
+    /* Removed with the old home card. White text sits on all three. */
+
+    /*
+     * Categorical series, assigned by entity and never by rank. Deliberately not
+     * the brand accents: a categorical set has to stay separable under
+     * protanopia and deuteranopia, so lightness is spread across the hues
+     * (green, violet, gold, teal, red). There are exactly five; fold the tail
+     * into "Other" rather than inventing a sixth, which would be
+     * indistinguishable from these under CVD. All hold 3:1 on the card.
+     */
+    --chart-1: #2e760d;
+    --chart-2: #5a58c2;
+    --chart-3: #bb8317;
+    --chart-4: #009198;
+    --chart-5: #c84247;
   }
 
   @variant dark {
-    /* --- Base ---------------------------------------------------------- */
-    --background: var(--zenith-ink);
-    --foreground: var(--zenith-chalk);
+    --background: #0c1411;
+    --foreground: #eaf2ed;
 
-    /* --- Surfaces (cards, accordions, list groups) --------------------- */
-    --surface: var(--zenith-graphite);
-    --surface-foreground: var(--zenith-chalk);
-    --surface-secondary: var(--zenith-slate);
-    --surface-secondary-foreground: var(--zenith-chalk);
-    --surface-tertiary: var(--zenith-steel);
-    --surface-tertiary-foreground: var(--zenith-chalk);
+    --surface: #17231d;
+    --surface-foreground: #eaf2ed;
+    --surface-secondary: #213a2e;
+    --surface-secondary-foreground: #eaf2ed;
+    --surface-tertiary: #33453c;
+    --surface-tertiary-foreground: #eaf2ed;
 
-    /* --- Overlays (dialogs, popovers, sheets, menus) ------------------- */
-    --overlay: var(--zenith-slate);
-    --overlay-foreground: var(--zenith-chalk);
-    --backdrop: rgb(0 0 0 / 60%);
+    --overlay: #121d18;
+    --overlay-foreground: #eaf2ed;
+    --backdrop: rgb(6 18 13 / 55%);
 
-    --muted: var(--zenith-mist);
+    --muted: #a3b5aa;
 
-    /* Neutral interactive surface — inactive filter chips, ghost buttons */
-    --default: var(--zenith-slate);
-    --default-foreground: var(--zenith-chalk);
+    --default: #213a2e;
+    --default-foreground: #eaf2ed;
 
-    --accent: var(--zenith-emerald);
-    --accent-foreground: var(--zenith-snow);
+    --accent: #1a7a52;
+    --accent-foreground: #fbfefc;
 
-    /* --- Status ------------------------------------------------------- */
-    --success: var(--zenith-sage);
-    --success-foreground: var(--zenith-ink);
-    --warning: var(--zenith-ochre);
-    --warning-foreground: var(--zenith-ink);
-    --danger: var(--zenith-coral);
-    --danger-foreground: var(--zenith-ink);
+    /* The status colours are light here, so the text on them is dark. */
+    --success: #7bd9ac;
+    --success-foreground: #0c1411;
+    --warning: #ffd978;
+    --warning-foreground: #2a1d00;
+    --danger: #ff9a90;
+    --danger-foreground: #0c1411;
 
-    /* --- Form fields --------------------------------------------------- */
-    --field-background: var(--zenith-slate);
-    --field-foreground: var(--zenith-chalk);
-    --field-placeholder: var(--zenith-mist);
-    --field-border: transparent;
+    --field-background: #17231d;
+    --field-foreground: #eaf2ed;
+    --field-placeholder: #a3b5aa;
+    --field-border: #6f8478;
 
-    /* --- Components ---------------------------------------------------- */
-    --segment: var(--zenith-slate);
-    --segment-foreground: var(--zenith-chalk);
+    --segment: #17231d;
+    --segment-foreground: #eaf2ed;
 
-    /* --- Misc ---------------------------------------------------------- */
-    --border: var(--zenith-hairline);
-    --separator: var(--zenith-hairline);
-    --focus: var(--accent);
-    --link: var(--zenith-iris);
+    --border: #2a3932;
+    --separator: #2a3932;
+    --focus: #7bd9ac;
+    --link: #7bd9ac;
 
-    /* --- App-specific semantics ---------------------------------------- */
-    --iris: var(--zenith-iris); /* secondary accent surface */
-    --iris-foreground: var(--zenith-ink);
-    --income: var(--zenith-sage); /* money in */
-    --expense: var(--zenith-chalk); /* money out */
+    --surface-shadow: 0 0 0 0 transparent inset;
+    --overlay-shadow: 0 0 0 0 transparent inset;
+    --field-shadow: 0 0 0 0 transparent inset;
 
-    /* The home card's ground, by how much of the limit is spent. */
-    --health-good: var(--zenith-health-good);
-    --health-watch: var(--zenith-health-watch);
-    --health-over: var(--zenith-health-over);
+    --soft-foreground: #7bd9ac;
+    --sheet-border: #4a5f54;
+    --control-off: #6f8478;
 
-    /* Categorical series, assigned by entity and never by rank. */
-    --chart-1: var(--zenith-chart-green);
-    --chart-2: var(--zenith-chart-violet);
-    --chart-3: var(--zenith-chart-gold);
-    --chart-4: var(--zenith-chart-teal);
-    --chart-5: var(--zenith-chart-red);
+    --hero: #12412f;
+    --hero-foreground: #fbfefc;
+    --hero-muted: #bfd8cb;
+    --hero-track: #2f6350;
+    --hero-today: #7fa895;
+    --hero-amber: #ffc53d;
+    --hero-amber-text: #ffcf5c;
+
+    --amber: #3a2d0b;
+    --amber-foreground: #ffd978;
+    --amber-button-foreground: #2a1d00;
+    --on-amber: #2a1d00;
+
+    --bar-past: #4b7362;
+
+    --swatch-accent: #1a7a52;
+    --swatch-warning: #c98a00;
+    --swatch-iris: #3d6fb4;
+    --swatch-income: #8a4f8f;
+    --swatch-danger: #b4473f;
+
+    /* The Blue swatch lightened to read on a dark card. */
+    --iris: #8fb7ee;
+    --iris-foreground: #0c1411;
+    --income: #7bd9ac;
+    --expense: #eaf2ed;
+
+
+    /* Green and violet are lifted to hold 3:1 on the dark card. */
+    --chart-1: #3a8a1c;
+    --chart-2: #7472d8;
+    --chart-3: #bb8317;
+    --chart-4: #009198;
+    --chart-5: #c84247;
   }
 }
 
 /* Expose the app-specific tokens to Tailwind utilities and `useAppColor()`. */
 @theme inline static {
+  --color-field-background: var(--field-background);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-sheet-border: var(--sheet-border);
+  --color-control-off: var(--control-off);
+  --color-hero: var(--hero);
+  --color-hero-foreground: var(--hero-foreground);
+  --color-hero-muted: var(--hero-muted);
+  --color-hero-track: var(--hero-track);
+  --color-hero-today: var(--hero-today);
+  --color-hero-amber: var(--hero-amber);
+  --color-hero-amber-text: var(--hero-amber-text);
+  --color-amber: var(--amber);
+  --color-amber-foreground: var(--amber-foreground);
+  --color-amber-button-foreground: var(--amber-button-foreground);
+  --color-on-amber: var(--on-amber);
+  --color-bar-past: var(--bar-past);
+  --color-swatch-accent: var(--swatch-accent);
+  --color-swatch-warning: var(--swatch-warning);
+  --color-swatch-iris: var(--swatch-iris);
+  --color-swatch-income: var(--swatch-income);
+  --color-swatch-danger: var(--swatch-danger);
   --color-iris: var(--iris);
   --color-iris-foreground: var(--iris-foreground);
   /* Deeper iris for badges sitting on an iris card — mirrors how HeroUI
-     derives --color-accent-hover, so the two stat cards stay consistent. */
+     derives --color-accent-hover. */
   --color-iris-hover: color-mix(in oklab, var(--iris) 90%, var(--iris-foreground) 10%);
   --color-income: var(--income);
   --color-expense: var(--expense);
-  --color-health-good: var(--health-good);
-  --color-health-watch: var(--health-watch);
-  --color-health-over: var(--health-over);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

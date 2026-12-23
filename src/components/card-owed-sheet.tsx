@@ -1,11 +1,10 @@
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { BottomSheet, Typography, useBottomSheetAwareHandlers } from 'heroui-native';
+import { Typography } from 'heroui-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { AmountInput } from './amount-input';
 import { Button } from './button';
-import { VERTICAL_ONLY_PAN } from './sheet-pan';
+import { Sheet } from './sheet';
 
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor, type Minor } from '@/domain/money';
@@ -20,20 +19,6 @@ export type CardOwedSheetProps = {
   errorMessage?: string | null;
   onSave: (owedMinor: Minor) => void;
 };
-
-function OwedField({ value, onChangeValue }: { value: string; onChangeValue: (v: string) => void }) {
-  const { onFocus, onBlur } = useBottomSheetAwareHandlers();
-
-  return (
-    <AmountInput
-      value={value}
-      onChangeValue={onChangeValue}
-      accessibilityLabel="Owed today"
-      onFocus={onFocus}
-      onBlur={onBlur}
-    />
-  );
-}
 
 /**
  * What a card owes today, read off the card's own app or statement (D20).
@@ -54,11 +39,6 @@ export function CardOwedSheet({
 }: CardOwedSheetProps) {
   const [entry, setEntry] = useState(EMPTY_ENTRY);
 
-  const close = (open: boolean) => {
-    onOpenChange(open);
-    if (!open) setEntry(EMPTY_ENTRY);
-  };
-
   /* Empty on every open, including after a save closed it from the screen. */
   const [wasOpen, setWasOpen] = useState(isOpen);
   if (isOpen !== wasOpen) {
@@ -67,52 +47,35 @@ export function CardOwedSheet({
   }
 
   return (
-    <BottomSheet isOpen={isOpen} onOpenChange={close}>
-      <BottomSheet.Portal>
-        <BottomSheet.Overlay />
-        <BottomSheet.Content
-          snapPoints={['62%']}
-          enableOverDrag={false}
-          {...VERTICAL_ONLY_PAN}
-          enableDynamicSizing={false}
-          contentContainerClassName="h-full"
-          keyboardBehavior="extend">
-          <BottomSheetScrollView keyboardShouldPersistTaps="handled">
-            <View className="gap-5 pb-8">
-              <View className="gap-1">
-                <BottomSheet.Title>{isAdjusting ? 'Adjust balance' : 'Track what you owe'}</BottomSheet.Title>
-                <BottomSheet.Description>
-                  {isAdjusting
-                    ? `Enter what ${cardName} owes today, from its app or statement. It replaces the figure here and counts on from now.`
-                    : `Enter what ${cardName} owes today, from its app or statement. From now on, spending on the card adds to it and payments bring it down.`}
-                </BottomSheet.Description>
-              </View>
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      title={isAdjusting ? 'Adjust balance' : 'Track what you owe'}
+      size="62%"
+      keyboardBehavior="extend">
+      <Typography className="type-body-sm text-muted">
+        {isAdjusting
+          ? `Enter what ${cardName} owes today, from its app or statement. It replaces the figure here and counts on from now.`
+          : `Enter what ${cardName} owes today, from its app or statement. From now on, spending on the card adds to it and payments bring it down.`}
+      </Typography>
 
-              <View className="items-center gap-1">
-                <Typography type="body-xs" color="muted">
-                  Owed today
-                </Typography>
-                <OwedField value={entry} onChangeValue={setEntry} />
-                <Typography type="body-xs" color="muted">
-                  Leave it empty if nothing is owed.
-                </Typography>
-              </View>
+      <View className="items-center gap-1">
+        <Typography className="type-caption text-muted">Owed today</Typography>
+        <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Owed today" />
+        <Typography className="type-caption text-muted">Leave it empty if nothing is owed.</Typography>
+      </View>
 
-              {errorMessage !== null && (
-                <Typography type="body-xs" className="text-danger">
-                  {errorMessage}
-                </Typography>
-              )}
+      {errorMessage !== null && (
+        <Typography accessibilityRole="alert" className="type-caption text-danger">
+          {errorMessage}
+        </Typography>
+      )}
 
-              <Button
-                label={isSubmitting ? 'Saving…' : isAdjusting ? 'Save balance' : 'Start tracking'}
-                isDisabled={isSubmitting}
-                onPress={() => onSave(entryToMinor(entry))}
-              />
-            </View>
-          </BottomSheetScrollView>
-        </BottomSheet.Content>
-      </BottomSheet.Portal>
-    </BottomSheet>
+      <Button
+        label={isSubmitting ? 'Saving…' : isAdjusting ? 'Save balance' : 'Start tracking'}
+        isDisabled={isSubmitting}
+        onPress={() => onSave(entryToMinor(entry))}
+      />
+    </Sheet>
   );
 }

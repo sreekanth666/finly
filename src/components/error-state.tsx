@@ -3,7 +3,7 @@ import { RotateCw, TriangleAlert } from '@/components/icons';
 import { View } from 'react-native';
 
 import { Button } from './button';
-import { Icon } from './icon';
+import { StateMessage } from './empty-state';
 
 import { RepositoryError } from '@/db/errors';
 
@@ -26,19 +26,15 @@ export function ErrorState({ error, onRetry }: ErrorStateProps) {
       : 'Something went wrong reading your data.';
 
   return (
-    <View className="items-center gap-2 px-8 py-16">
-      <Icon icon={TriangleAlert} color="danger" size={28} />
-      <Typography type="body" weight="medium" className="pt-1">
-        {message}
-      </Typography>
-      <Typography type="body-xs" color="muted" className="text-center">
-        {error.message}
-      </Typography>
-      {onRetry && (
-        <View className="pt-3">
-          <Button label="Try again" icon={RotateCw} tone="secondary" size="sm" onPress={onRetry} />
-        </View>
-      )}
+    <View className="px-8 py-16">
+      <StateMessage icon={TriangleAlert} tone="danger" title="That didn’t load" description={message}>
+        <Typography className="type-caption text-center text-muted">{error.message}</Typography>
+        {onRetry && (
+          <View className="pt-3">
+            <Button label="Try again" icon={RotateCw} tone="secondary" size="sm" onPress={onRetry} />
+          </View>
+        )}
+      </StateMessage>
     </View>
   );
 }

@@ -1,9 +1,10 @@
-import { Input, Typography } from 'heroui-native';
+import { Typography } from 'heroui-native';
 import { Mail, Share2 } from '@/components/icons';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Button } from './button';
+import { TextField } from './text-field';
 
 import type { ReadingSummary, TemplateSpec } from '@/domain/txn-detect';
 import { buildContribution, emailDeveloper, shareContribution } from '@/features/capture/templates';
@@ -53,8 +54,11 @@ export function TemplateShare({
 
   if (!isOpen) {
     return (
-      <Pressable accessibilityRole="button" onPress={() => setIsOpen(true)} className="self-start active:opacity-60">
-        <Typography type="body-xs" className="text-link">
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setIsOpen(true)}
+        className="min-h-12 justify-center self-start active:opacity-60">
+        <Typography className="type-button text-link">
           {collapsedLabel}
         </Typography>
       </Pressable>
@@ -72,13 +76,13 @@ export function TemplateShare({
   };
 
   return (
-    <View className="gap-2 rounded-2xl bg-surface p-3">
-      <Typography type="body-xs" color="muted">
+    <View className="gap-3 rounded-3xl bg-surface p-4">
+      <Typography className="type-caption text-muted">
         {template === null
           ? 'Reference numbers, card digits and UPI ids are scrambled. Remove anything else you would rather not send, such as a person’s name. Nothing is sent until you send it from your mail app.'
           : 'Reference numbers, card digits and UPI ids are scrambled, and names after “Dear” and your own name are left out of the template. The words in quotes after “a:” are the ones Finly looks for — remove anything else you would rather not send. Nothing is sent until you send it from your mail app.'}
       </Typography>
-      <Input value={body} onChangeText={setBody} multiline numberOfLines={8} accessibilityLabel="Email to the developer" />
+      <TextField value={body} onChangeText={setBody} multiline numberOfLines={8} accessibilityLabel="Email to the developer" />
       <Button
         icon={Mail}
         label="Email the developer"
@@ -86,7 +90,7 @@ export function TemplateShare({
         onPress={() => void send('email')}
       />
       {outcome !== null && (
-        <Typography type="body-xs" color="muted">
+        <Typography className="type-caption text-muted">
           {outcome}
         </Typography>
       )}

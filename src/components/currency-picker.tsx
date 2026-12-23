@@ -2,6 +2,7 @@ import { Typography } from 'heroui-native';
 import { Check } from '@/components/icons';
 import { Pressable, View } from 'react-native';
 
+import { GroupCard } from './group-card';
 import { Icon } from './icon';
 
 import { CURRENCIES, formatMinor, type Currency, type CurrencyCode } from '@/domain/money';
@@ -21,11 +22,9 @@ export type CurrencyPickerProps = {
  * $124,050.50 makes that visible in a way a symbol on its own would not.
  */
 export function CurrencyPicker({ selected, onSelect }: CurrencyPickerProps) {
-  const options = Object.values(CURRENCIES);
-
   return (
-    <View className="rounded-3xl bg-surface">
-      {options.map((currency, index) => {
+    <GroupCard>
+      {Object.values(CURRENCIES).map((currency) => {
         const isSelected = currency.code === selected;
 
         return (
@@ -34,32 +33,27 @@ export function CurrencyPicker({ selected, onSelect }: CurrencyPickerProps) {
             accessibilityRole="radio"
             accessibilityState={{ selected: isSelected }}
             accessibilityLabel={`${currency.name}, shown as ${formatMinor(SAMPLE, { currency })}`}
-            hitSlop={4}
             onPress={() => onSelect(currency)}
-            className={
-              index === 0
-                ? 'flex-row items-center gap-3 px-4 py-3.5 active:opacity-60'
-                : 'flex-row items-center gap-3 border-t border-border px-4 py-3.5 active:opacity-60'
-            }>
-            <View className="w-10">
-              <Typography type="body-sm" weight="semibold">
+            className="min-h-16 flex-row items-center gap-3 py-2 active:opacity-60">
+            <View className="min-w-11">
+              <Typography type="body" weight="semibold">
                 {currency.code}
               </Typography>
             </View>
 
-            <View className="flex-1 gap-0.5">
-              <Typography type="body-sm" weight="medium" truncate>
+            <View className="flex-1">
+              <Typography type="body" numberOfLines={1}>
                 {currency.name}
               </Typography>
-              <Typography type="body-xs" color="muted">
+              <Typography className="type-caption text-muted">
                 {formatMinor(SAMPLE, { currency })}
               </Typography>
             </View>
 
-            {isSelected && <Icon icon={Check} color="accent" size={16} />}
+            {isSelected && <Icon icon={Check} color="link" size={24} strokeWidth={2.4} />}
           </Pressable>
         );
       })}
-    </View>
+    </GroupCard>
   );
 }

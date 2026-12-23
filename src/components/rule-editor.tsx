@@ -1,25 +1,38 @@
-import { Input, Switch, Typography } from 'heroui-native';
-import { Minus, Plus, Sparkles, Trash2, X } from '@/components/icons';
+import { Typography } from 'heroui-native';
 import { useMemo, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { AccountSheet } from './account-sheet';
 import { Button } from './button';
-import { FilterChipBar } from './filter-chip-bar';
+import { CategorySheet } from './category-sheet';
 import { FormScreen } from './form-screen';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
+import { FALLBACK_ICON_NAME } from './icon-registry';
+import { ChevronDown, ChevronUp, Minus, Sparkles } from './icons';
+import { InlineError } from './inline-error';
 import { NewCategorySheet } from './new-category-sheet';
-import { SectionHeader } from './section-header';
+import { RuleChoiceSheet } from './rule-choice-sheet';
+import { RulePill } from './rule-pill';
+import { Segmented } from './segmented';
+import { TextField } from './text-field';
+import { Toggle } from './toggle';
 
-import type {
-  RuleCondition,
-  RuleConditionField,
-  } from '@/domain/rules';
-import { OPERATOR_OPTIONS } from '@/features/rules/presentation';
 import { useDbQuery, type TableName } from '@/db/live';
 import { listAccounts } from '@/db/repositories/accounts';
 import { listCategories } from '@/db/repositories/categories';
 import { listMatchTargets } from '@/db/repositories/expenses';
-import { countMatches, ruleMatches } from '@/domain/rules';
+import { suggestIcon } from '@/domain/category-icons';
+import {
+  countMatches,
+  ruleMatches,
+  suggestRuleName,
+  type RuleAction,
+  type RuleCondition,
+} from '@/domain/rules';
+import { useCreateCategory } from '@/features/catalog/hooks';
+import { FIELD_OPTIONS, OPERATOR_LABELS, OPERATOR_OPTIONS } from '@/features/rules/presentation';
+import { useAppColor } from '@/theme';
 
 export type RuleDraft = {
   name: string;
@@ -51,23 +64,16 @@ const MATCH_MODES = [
   { id: 'any' as const, label: 'Match any' },
 ];
 
-const FIELDS = [
-  { id: 'item' as const, label: 'Item' },
-  { id: 'note' as const, label: 'Note' },
-];
-
-const OPERATORS = OPERATOR_OPTIONS;
-
-
-
-
+/* Phrased to finish the sentence "and …". */
 const BUDGET_OPTIONS = [
-  { id: 'leave' as const, label: 'Leave alone' },
-  { id: 'counts' as const, label: 'Counts to budget' },
-  { id: 'excluded' as const, label: 'Off budget' },
+  { id: 'leave', label: 'leave the budget alone' },
+  { id: 'counts', label: 'count it toward the budget' },
+  { id: 'excluded', label: 'keep it off budget' },
 ];
 
-/** Every expense the preview is judged against. */
+/* A row in each picker that takes the choice back. */
+const NO_CHOICE = '__none';
+
 /**
  * The rule preview reads real expenses now. It used to be a module-scope
  * snapshot of the fixture, which meant the "matches N of M" figure was fixed at
@@ -82,7 +88,10 @@ const TARGET_TABLES: readonly TableName[] = ['expenses'];
 
 const PREVIEW_LIMIT = 3;
 
+export type RuleNames = { categoryName: string | null; accountName: string | null };
+
 export type RuleEditorProps = {
+  /** The header until the rule has a name or something to suggest one from. */
   title: string;
   initial?: Partial<RuleDraft>;
   submitLabel: string;
@@ -92,12 +101,24 @@ export type RuleEditorProps = {
   onDelete?: () => void;
   /** Shown above the form — what a template is showing, and anything it couldn't fill. */
   intro?: ReactNode;
-  onSubmit: (draft: RuleDraft) => void;
+  /** `names` is what the chosen category and account are called, to name an unnamed rule. */
+  onSubmit: (draft: RuleDraft, names: RuleNames) => void;
   onClose: () => void;
 };
 
+type Picker = 'field' | 'operator' | 'category' | 'account' | 'budget';
+
+function Words({ children }: { children: string }) {
+  return (
+    <Typography type="h4" weight="normal">
+      {children}
+    </Typography>
+  );
+}
+
 /**
  * One editor, two routes — the same split as ExpenseForm and AccountEditor.
+ * The rule reads as a sentence, and each word that can change is a pill.
  *
  * The match preview is the point of the screen: §7.5 asks that a rule can be
  * judged before it is saved, so the count and its examples recompute on every
@@ -115,7 +136,11 @@ export function RuleEditor({
   onClose,
 }: RuleEditorProps) {
   const [draft, setDraft] = useState<RuleDraft>({ ...EMPTY_DRAFT, ...initial });
+  const [picker, setPicker] = useState<Picker | null>(null);
+  /* Kept after a picker closes: its rows stay on screen until it has slid away. */
+  const [conditionIndex, setConditionIndex] = useState(0);
   const [isNewCategoryOpen, setIsNewCategoryOpen] = useState(false);
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const targetsQuery = useDbQuery(`match-targets:${MATCH_TARGET_LIMIT}`, TARGET_TABLES, (database) =>
     listMatchTargets(MATCH_TARGET_LIMIT, database),
@@ -124,17 +149,37 @@ export function RuleEditor({
      builds a new array every render, which defeats their dependency lists. */
   const targets = useMemo(() => targetsQuery.data ?? [], [targetsQuery.data]);
 
+  /* Archived rows too, so an old rule can still name what it points at. */
   const accountsQuery = useDbQuery('rule-editor:accounts', ['accounts'], (database) =>
-    listAccounts({}, database),
+    listAccounts({ includeArchived: true }, database),
   );
+  const categoriesQuery = useDbQuery('rule-editor:categories', ['categories'], (database) =>
+    listCategories({ includeArchived: true }, database),
+  );
+  const createCategory = useCreateCategory();
+  /* Inside a white card the fields take the page colour, as on the board. */
+  const fieldColor = useAppColor('background');
+
+  const allAccounts = accountsQuery.data ?? [];
+  const allCategories = categoriesQuery.data ?? [];
+
   /* Actions reference accounts by id now. Keying on the display name meant a
      renamed card silently detached every rule that filled it in. */
-  const accountOptions = (accountsQuery.data ?? []).map(({ id, name }) => ({ id, label: name }));
+  const account = allAccounts.find((row) => row.id === draft.accountId);
+  const category = allCategories.find((row) => row.id === draft.categoryId);
+  const names: RuleNames = {
+    categoryName: category?.name ?? null,
+    accountName: account?.name ?? null,
+  };
 
-  const categoriesQuery = useDbQuery('rule-editor:categories', ['categories'], (database) =>
-    listCategories({}, database),
-  );
-  const categoryOptions = (categoriesQuery.data ?? []).map(({ id, name }) => ({ id, label: name }));
+  const categoryLabel =
+    draft.categoryId === null
+      ? 'choose a category'
+      : (category?.name ?? (categoriesQuery.data === undefined ? '…' : 'Missing category'));
+  const accountLabel =
+    draft.accountId === null
+      ? 'any account'
+      : (account?.name ?? (accountsQuery.data === undefined ? '…' : 'Missing account'));
 
   const set = <K extends keyof RuleDraft>(key: K, value: RuleDraft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
@@ -164,288 +209,304 @@ export function RuleEditor({
 
   const hasAction =
     draft.categoryId !== null || draft.accountId !== null || draft.countsToBudget !== null;
-  const canSave =
-    draft.name.trim().length > 0 &&
-    draft.conditions.some((condition) => condition.value.trim().length > 0) &&
-    hasAction;
+  const hasValue = draft.conditions.some((condition) => condition.value.trim().length > 0);
+  /* No name needed: an unnamed rule is saved under the suggested one. */
+  const canSave = hasValue && hasAction;
+
+  const actions: RuleAction[] = [];
+  if (draft.categoryId !== null) actions.push({ type: 'set_category', categoryId: draft.categoryId });
+  if (draft.accountId !== null) actions.push({ type: 'set_account', accountId: draft.accountId });
+  if (draft.countsToBudget !== null) {
+    actions.push({ type: 'set_counts_to_budget', countsToBudget: draft.countsToBudget });
+  }
+  const suggestedName = suggestRuleName(draft.conditions, actions, names);
+  const heading = draft.name.trim() || (hasValue ? suggestedName : title);
 
   const budgetChoice =
     draft.countsToBudget === null ? 'leave' : draft.countsToBudget ? 'counts' : 'excluded';
+  const budgetLabel = BUDGET_OPTIONS.find((option) => option.id === budgetChoice)!.label;
+
+  const openCondition = (kind: 'field' | 'operator', index: number) => {
+    setConditionIndex(index);
+    setPicker(kind);
+  };
+  const closePicker = (open: boolean) => {
+    if (!open) setPicker(null);
+  };
+  const edited = draft.conditions[conditionIndex];
+
+  const matchModes = (
+    <Segmented
+      on="card"
+      options={MATCH_MODES}
+      selectedId={draft.matchMode}
+      onSelect={(mode) => set('matchMode', mode)}
+    />
+  );
 
   return (
     <FormScreen
-      title={title}
-      closeIcon={X}
-      closeLabel="Close"
+      title={heading}
       headerTrailing={
-        <Switch
-          isSelected={draft.isEnabled}
-          onSelectedChange={(value) => set('isEnabled', value)}
+        <Toggle
+          value={draft.isEnabled}
+          onValueChange={(value) => set('isEnabled', value)}
           accessibilityLabel="Rule enabled"
         />
       }
       onClose={onClose}
-      contentContainerClassName="gap-5 pb-6 pt-4"
+      contentContainerClassName="gap-4 px-5 pb-6 pt-4"
       footer={
-        <>
+        <View className="gap-1.5">
           {errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
+            <Typography accessibilityRole="alert" className="type-caption text-danger">
               {errorMessage}
             </Typography>
           )}
           <Button
-            label={isSubmitting ? 'Saving…' : submitLabel}
-            isDisabled={!canSave || isSubmitting}
-            onPress={() => onSubmit(draft)}
+            label={submitLabel}
+            isBusy={isSubmitting}
+            isDisabled={!canSave}
+            onPress={() => onSubmit(draft, names)}
           />
-          {onDelete && (
-            <Button label="Delete rule" tone="secondary" icon={Trash2} onPress={onDelete} />
-          )}
-        </>
+          {onDelete && <Button label="Delete rule" tone="danger" onPress={onDelete} />}
+        </View>
       }>
-      {intro !== undefined && <View className="px-5">{intro}</View>}
+      {intro}
 
-      <View className="gap-2 px-5">
-        <SectionHeader label="Name" />
-        <Input
-          placeholder="Food delivery"
-          value={draft.name}
-          onChangeText={(value) => set('name', value)}
+      {/* --- Conditions ------------------------------------------------ */}
+      <View className="gap-3.5 rounded-3xl bg-surface px-5 py-[22px]">
+        {draft.conditions.length > 1 && matchModes}
+
+        {draft.conditions.map((condition, index) => (
+          <View key={index} className="gap-3.5">
+            <View className="flex-row items-center gap-2">
+              <View className="flex-1 flex-row flex-wrap items-center gap-2">
+                <Words>{index === 0 ? 'When' : draft.matchMode === 'all' ? 'and' : 'or'}</Words>
+                <RulePill
+                  name="Field"
+                  label={condition.field}
+                  onPress={() => openCondition('field', index)}
+                />
+                <RulePill
+                  name="Comparison"
+                  label={OPERATOR_LABELS[condition.operator]}
+                  onPress={() => openCondition('operator', index)}
+                />
+              </View>
+              {draft.conditions.length > 1 && (
+                <IconButton
+                  icon={Minus}
+                  color="muted"
+                  size={20}
+                  label={`Remove condition ${index + 1}`}
+                  onPress={() => removeCondition(index)}
+                  className="-mr-3"
+                />
+              )}
+            </View>
+
+            <TextField
+              placeholder="swiggy"
+              value={condition.value}
+              onChangeText={(value) => setCondition(index, { value })}
+              autoCapitalize="none"
+              accessibilityLabel="Text to match"
+              style={{ minHeight: 56, fontSize: 20, lineHeight: 26, backgroundColor: fieldColor }}
+            />
+          </View>
+        ))}
+
+        <Button
+          tone="text"
+          size="sm"
+          label="Add another condition"
+          onPress={addCondition}
+          className="self-start"
         />
       </View>
 
-      {/* --- Conditions ------------------------------------------------ */}
-      <View className="gap-2">
-        <View className="px-5">
-          <SectionHeader
-            label="When"
-            trailing={
-              <Typography type="body-sm" color="muted">
-                {draft.conditions.length === 1
-                  ? '1 condition'
-                  : `${draft.conditions.length} conditions`}
-              </Typography>
-            }
-          />
-        </View>
-
-        {draft.conditions.length > 1 && (
-          <FilterChipBar
-            options={MATCH_MODES}
-            selectedId={draft.matchMode}
-            onSelect={(mode) => set('matchMode', mode)}
-          />
-        )}
-
-        <View className="gap-3 px-5">
-          {draft.conditions.map((condition, index) => (
-            <View key={index} className="gap-2 rounded-3xl bg-surface p-3">
-              <View className="flex-row items-center justify-between gap-2">
-                <Typography type="body-xs" color="muted">
-                  {index === 0 ? 'Where' : draft.matchMode === 'all' ? 'and where' : 'or where'}
-                </Typography>
-                {draft.conditions.length > 1 && (
-                  <Pressable
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove condition ${index + 1}`}
-                    onPress={() => removeCondition(index)}
-                    className="size-7 items-center justify-center rounded-lg active:bg-surface-secondary">
-                    <Icon icon={Minus} color="muted" size={14} />
-                  </Pressable>
-                )}
-              </View>
-
-              <View className="flex-row flex-wrap gap-2">
-                {FIELDS.map((field) => (
-                  <Pressable
-                    key={field.id}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: condition.field === field.id }}
-                    onPress={() =>
-                      setCondition(index, { field: field.id as RuleConditionField })
-                    }
-                    className={
-                      condition.field === field.id
-                        ? 'rounded-full border border-accent bg-accent px-3 py-1.5'
-                        : 'rounded-full border border-border bg-default px-3 py-1.5 active:opacity-60'
-                    }>
-                    <Typography
-                      type="body-xs"
-                      weight="medium"
-                      className={
-                        condition.field === field.id ? 'text-accent-foreground' : 'text-foreground'
-                      }>
-                      {field.label}
-                    </Typography>
-                  </Pressable>
-                ))}
-
-                {OPERATORS.map((operator) => (
-                  <Pressable
-                    key={operator.id}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: condition.operator === operator.id }}
-                    onPress={() => setCondition(index, { operator: operator.id })}
-                    className={
-                      condition.operator === operator.id
-                        ? 'rounded-full border border-iris bg-iris px-3 py-1.5'
-                        : 'rounded-full border border-border bg-default px-3 py-1.5 active:opacity-60'
-                    }>
-                    <Typography
-                      type="body-xs"
-                      weight="medium"
-                      className={
-                        condition.operator === operator.id
-                          ? 'text-iris-foreground'
-                          : 'text-foreground'
-                      }>
-                      {operator.label}
-                    </Typography>
-                  </Pressable>
-                ))}
-              </View>
-
-              <Input
-                placeholder="swiggy"
-                value={condition.value}
-                onChangeText={(value) => setCondition(index, { value })}
-                autoCapitalize="none"
-              />
-            </View>
-          ))}
-
-          <Button tone="secondary" icon={Plus} label="Add condition" onPress={addCondition} />
-        </View>
-      </View>
-
       {/* --- Actions --------------------------------------------------- */}
-      <View className="gap-2">
-        <View className="px-5">
-          <SectionHeader
-            label="Then fill in"
-            trailing={
-              <Typography type="body-sm" color="muted">
-                Tap again to clear
-              </Typography>
-            }
-          />
+      <View className="gap-3.5 rounded-3xl bg-surface px-5 py-[22px]">
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Words>File it under</Words>
+          <RulePill name="Category" label={categoryLabel} onPress={() => setPicker('category')} />
         </View>
-
-        <View className="gap-1">
-          <Typography type="body-xs" color="muted" className="px-5">
-            Category
-          </Typography>
-          {/* Wrapped so the sheet's root View doesn't take a share of the gap. */}
-          <View>
-            <FilterChipBar
-              options={categoryOptions}
-              selectedId={draft.categoryId}
-              onSelect={(id) => set('categoryId', draft.categoryId === id ? null : id)}
-              onCreate={() => {
-                Keyboard.dismiss();
-                setIsNewCategoryOpen(true);
-              }}
-              createLabel="New category"
-            />
-            {/* Always sets, never toggles: tapping a selected pill clears it,
-                but a category just made for this rule is one it should use. */}
-            <NewCategorySheet
-              isOpen={isNewCategoryOpen}
-              onOpenChange={setIsNewCategoryOpen}
-              onCreated={(id) => set('categoryId', id)}
-            />
-          </View>
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Words>paid from</Words>
+          <RulePill name="Account" label={accountLabel} onPress={() => setPicker('account')} />
         </View>
-
-        <View className="gap-1 pt-2">
-          <Typography type="body-xs" color="muted" className="px-5">
-            Account
-          </Typography>
-          <FilterChipBar
-            options={accountOptions}
-            selectedId={draft.accountId}
-            onSelect={(id) => set('accountId', draft.accountId === id ? null : id)}
-          />
-        </View>
-
-        <View className="gap-1 pt-2">
-          <Typography type="body-xs" color="muted" className="px-5">
-            Budget
-          </Typography>
-          <FilterChipBar
-            options={BUDGET_OPTIONS}
-            selectedId={budgetChoice}
-            onSelect={(choice) =>
-              set('countsToBudget', choice === 'leave' ? null : choice === 'counts')
-            }
-          />
+        <View className="flex-row flex-wrap items-center gap-2">
+          <Words>and</Words>
+          <RulePill name="Budget" label={budgetLabel} onPress={() => setPicker('budget')} />
         </View>
 
         {!hasAction && (
-          <Typography type="body-xs" color="muted" className="px-5 pt-1">
+          <Typography className="type-caption text-muted">
             A rule has to fill in at least one field to be worth running.
           </Typography>
+        )}
+        {createCategory.errorMessage !== null && (
+          <Typography accessibilityRole="alert" className="type-caption text-danger">
+            {createCategory.errorMessage}
+          </Typography>
+        )}
+        {(categoriesQuery.error !== null || accountsQuery.error !== null) && (
+          <InlineError
+            message="Categories and accounts couldn’t be loaded."
+            onRetry={() => {
+              categoriesQuery.refetch();
+              accountsQuery.refetch();
+            }}
+          />
         )}
       </View>
 
       {/* --- Live preview ---------------------------------------------- */}
-      <View className="gap-2 px-5">
-        <SectionHeader
-          label="Match preview"
-          trailing={
-            <Typography type="body-sm" color="muted">
-              {`${targets.length} expenses`}
+      {targetsQuery.error !== null ? (
+        <InlineError message="The match preview couldn’t be loaded." onRetry={targetsQuery.refetch} />
+      ) : (
+        targetsQuery.data !== undefined && (
+          <View className="gap-2 rounded-3xl bg-surface px-5 py-4">
+            <Typography accessibilityRole="header" className="type-heading">
+              Match preview
             </Typography>
-          }
-        />
+            <View className="flex-row items-center gap-2">
+              <Icon icon={Sparkles} color={matchCount > 0 ? 'link' : 'muted'} size={18} />
+              <Typography type="body" weight="semibold" className="flex-1">
+                {targets.length === 0
+                  ? 'No expenses to check against yet'
+                  : matchCount === 0
+                    ? 'Nothing matches yet'
+                    : `Matches ${matchCount} of ${targets.length}`}
+              </Typography>
+            </View>
 
-        <View className="gap-3 rounded-3xl bg-surface p-4">
-          <View className="flex-row items-center gap-2">
-            <Icon icon={Sparkles} color={matchCount > 0 ? 'accent' : 'muted'} size={14} />
-            <Typography type="body-sm" weight="semibold">
-              {matchCount === 0
-                ? 'Nothing matches yet'
-                : `Matches ${matchCount} of ${targets.length}`}
+            {matches.slice(0, PREVIEW_LIMIT).map((match) => (
+              <Typography key={match.id} className="type-caption text-muted" numberOfLines={1}>
+                {`· ${match.item}`}
+              </Typography>
+            ))}
+
+            {matchCount > PREVIEW_LIMIT && (
+              <Typography className="type-caption text-muted">
+                {`and ${matchCount - PREVIEW_LIMIT} more`}
+              </Typography>
+            )}
+
+            <Typography className="type-caption text-muted">
+              Counted against the expenses already recorded. Saving a rule changes what happens
+              next, never what is already filed.
             </Typography>
           </View>
+        )
+      )}
 
-          {matches.slice(0, PREVIEW_LIMIT).map((match) => (
-            <Typography key={match.id} type="body-xs" color="muted" truncate>
-              {`· ${match.item}`}
+      {/* --- Name, priority and, with one condition, the match mode ----- */}
+      <View className="rounded-3xl bg-surface px-5 py-0.5">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isMoreOpen }}
+          onPress={() => setIsMoreOpen((open) => !open)}
+          className="min-h-16 flex-row items-center gap-3 py-2 active:opacity-60">
+          <View className="flex-1">
+            <Typography type="body">More options</Typography>
+            <Typography className="type-caption text-muted">
+              {`Name, priority ${draft.priority.trim() || EMPTY_DRAFT.priority}`}
             </Typography>
-          ))}
+          </View>
+          <Icon icon={isMoreOpen ? ChevronUp : ChevronDown} color="muted" size={18} />
+        </Pressable>
 
-          {matchCount > PREVIEW_LIMIT && (
-            <Typography type="body-xs" color="muted">
-              {`and ${matchCount - PREVIEW_LIMIT} more`}
-            </Typography>
-          )}
-
-          <Typography type="body-xs" color="muted">
-            Counted against the expenses already recorded. Saving a rule changes what happens
-            next, never what is already filed.
-          </Typography>
-        </View>
+        {isMoreOpen && (
+          <View className="gap-4 border-t border-border py-4">
+            <TextField
+              label="Name"
+              style={{ backgroundColor: fieldColor }}
+              placeholder={suggestedName}
+              value={draft.name}
+              onChangeText={(value) => set('name', value)}
+            />
+            <TextField
+              label="Priority"
+              style={{ backgroundColor: fieldColor }}
+              placeholder={EMPTY_DRAFT.priority}
+              value={draft.priority}
+              onChangeText={(value) => set('priority', value.replace(/\D/g, '').slice(0, 3))}
+              keyboardType="number-pad"
+              maxLength={3}
+              helper="Higher runs first. When two rules both match, the higher number wins and the other never sees the expense."
+            />
+            {draft.conditions.length < 2 && matchModes}
+          </View>
+        )}
       </View>
 
-      {/* --- Priority --------------------------------------------------- */}
-      <View className="gap-2 px-5">
-        <SectionHeader label="Priority" />
-        <Input
-          placeholder="50"
-          value={draft.priority}
-          onChangeText={(value) => set('priority', value.replace(/\D/g, '').slice(0, 3))}
-          keyboardType="number-pad"
-          maxLength={3}
+      <RuleChoiceSheet
+        isOpen={picker === 'field'}
+        onOpenChange={closePicker}
+        title="Where to look"
+        options={FIELD_OPTIONS}
+        selectedId={edited?.field ?? null}
+        onSelect={(id) => setCondition(conditionIndex, { field: id as RuleCondition['field'] })}
+      />
+      <RuleChoiceSheet
+        isOpen={picker === 'operator'}
+        onOpenChange={closePicker}
+        title="How to compare"
+        options={OPERATOR_OPTIONS}
+        selectedId={edited?.operator ?? null}
+        onSelect={(id) =>
+          setCondition(conditionIndex, { operator: id as RuleCondition['operator'] })
+        }
+      />
+      <CategorySheet
+        isOpen={picker === 'category'}
+        onOpenChange={closePicker}
+        categories={[
+          { id: NO_CHOICE, name: 'Don’t set one', icon: null },
+          ...allCategories.filter((row) => !row.isArchived),
+        ]}
+        selectedId={draft.categoryId ?? NO_CHOICE}
+        onSelect={(id) => set('categoryId', id === NO_CHOICE ? null : id)}
+        onCreate={async (name) => {
+          if (name === '') {
+            setIsNewCategoryOpen(true);
+            return;
+          }
+          /* The typed name is already the choice; only the icon is left to suggest. */
+          const outcome = await createCategory.run(name, suggestIcon(name) ?? FALLBACK_ICON_NAME);
+          if (outcome.ok) set('categoryId', outcome.value.id);
+        }}
+      />
+      {/* Out of flow, so its root takes no share of the form's gap. */}
+      <View className="absolute">
+        <NewCategorySheet
+          isOpen={isNewCategoryOpen}
+          onOpenChange={setIsNewCategoryOpen}
+          onCreated={(id) => set('categoryId', id)}
         />
-        <Typography type="body-xs" color="muted">
-          Higher runs first. When two rules both match, the higher number wins and the other
-          never sees the expense.
-        </Typography>
       </View>
+      <AccountSheet
+        isOpen={picker === 'account'}
+        onOpenChange={closePicker}
+        accounts={[
+          { id: NO_CHOICE, name: 'Any account', detail: 'The rule leaves the account alone' },
+          ...allAccounts.filter((row) => !row.isArchived).map(({ id, name }) => ({ id, name })),
+        ]}
+        selectedId={draft.accountId ?? NO_CHOICE}
+        onSelect={(id) => set('accountId', id === NO_CHOICE ? null : id)}
+      />
+      <RuleChoiceSheet
+        isOpen={picker === 'budget'}
+        onOpenChange={closePicker}
+        title="Budget"
+        options={BUDGET_OPTIONS}
+        selectedId={budgetChoice}
+        onSelect={(choice) =>
+          set('countsToBudget', choice === 'leave' ? null : choice === 'counts')
+        }
+      />
     </FormScreen>
   );
 }

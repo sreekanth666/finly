@@ -9,6 +9,7 @@
  * authority (domain/period.ts) is worth more than the grouping being free.
  */
 
+import { asMinor, type Minor } from './money';
 import { dayKey, formatDayLabel } from './period';
 
 export type DayGroup<T> = {
@@ -19,6 +20,13 @@ export type DayGroup<T> = {
   /** The newest instant in the group, for ordering. */
   occurredAt: number;
   items: T[];
+  /** The day's effective spend, in and out of the budget alike. */
+  totalMinor: Minor;
+  /**
+   * False when the list was cut mid-day, so the last row loaded is not the
+   * day's last and must not be drawn as one.
+   */
+  isComplete: boolean;
 };
 
 /**
@@ -26,7 +34,7 @@ export type DayGroup<T> = {
  * inside each group rather than re-sorted, so the caller's ORDER BY stays the
  * single source of truth for what "newest" means when two rows share a moment.
  */
-export function groupByLocalDay<T extends { occurredAt: number }>(
+export function groupByLocalDay<T extends { occurredAt: number; effectiveMinor?: Minor }>(
   items: readonly T[],
   now: number = Date.now(),
 ): DayGroup<T>[] {
@@ -43,6 +51,8 @@ export function groupByLocalDay<T extends { occurredAt: number }>(
         label: formatDayLabel(item.occurredAt, now),
         occurredAt: item.occurredAt,
         items: [item],
+        totalMinor: item.effectiveMinor ?? asMinor(0),
+        isComplete: true,
       };
       byKey.set(key, group);
       groups.push(group);
@@ -50,6 +60,7 @@ export function groupByLocalDay<T extends { occurredAt: number }>(
     }
 
     existing.items.push(item);
+    existing.totalMinor = asMinor(existing.totalMinor + (item.effectiveMinor ?? 0));
     if (item.occurredAt > existing.occurredAt) existing.occurredAt = item.occurredAt;
   }
 
@@ -57,8 +68,9 @@ export function groupByLocalDay<T extends { occurredAt: number }>(
 }
 
 export type FeedRow<T> =
-  | { type: 'header'; key: string; label: string }
-  | { type: 'row'; key: string; item: T };
+  | { type: 'header'; key: string; label: string; totalMinor: Minor }
+  /* first and last within the day, for rounding the day card's corners. */
+  | { type: 'row'; key: string; item: T; isFirst: boolean; isLast: boolean };
 
 /**
  * Flattens the groups into one list of fixed-height rows.
@@ -74,10 +86,21 @@ export function flattenGroups<T extends { id: string }>(
   const rows: FeedRow<T>[] = [];
 
   for (const group of groups) {
-    rows.push({ type: 'header', key: `h:${group.key}`, label: group.label });
-    for (const item of group.items) {
-      rows.push({ type: 'row', key: item.id, item });
-    }
+    rows.push({
+      type: 'header',
+      key: `h:${group.key}`,
+      label: group.label,
+      totalMinor: group.totalMinor,
+    });
+    group.items.forEach((item, index) => {
+      rows.push({
+        type: 'row',
+        key: item.id,
+        item,
+        isFirst: index === 0,
+        isLast: group.isComplete && index === group.items.length - 1,
+      });
+    });
   }
 
   return rows;

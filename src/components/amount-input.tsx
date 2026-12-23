@@ -1,18 +1,25 @@
-import { Typography } from 'heroui-native';
+import { Typography, useBottomSheetAwareHandlers } from 'heroui-native';
 import { useImperativeHandle, useRef, type Ref } from 'react';
-import { TextInput, View, type TextInputProps } from 'react-native';
+import { TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
 
 import { acceptEntry } from '@/domain/amount-entry';
 import { getActiveCurrency } from '@/domain/money';
 
 /** Spelled out per state so the compiler sees both. */
 const SYMBOL = {
-  empty: 'type-metric text-muted',
-  filled: 'type-metric text-foreground',
+  empty: 'type-figure text-muted',
+  filled: 'type-figure text-foreground',
 } as const;
 
+/* The two figure sizes of the boards: Add, and Budget or Card. */
+const FIGURE = { lg: 64, md: 60 } as const;
+/* The widest digit of the figure font, in ems. A TextInput cannot shrink its
+   own text to fit, so the size is worked out from the length. */
+const DIGIT_EM = 0.55;
+const MAX_SCALE = 1.2;
+
 /* Android pads an EditText for its font's ascenders unless told not to, which
-   pushes a metric-sized figure off the symbol's baseline. */
+   pushes a figure this large off the symbol's baseline. */
 const INPUT_STYLE = { includeFontPadding: false, textAlignVertical: 'center' } as const;
 
 export type AmountInputProps = {
@@ -21,6 +28,15 @@ export type AmountInputProps = {
   onChangeValue: (entry: string) => void;
   accessibilityLabel: string;
   ref?: Ref<TextInput>;
+  /** `lg` is 64, `md` is 60. */
+  size?: keyof typeof FIGURE;
+  /**
+   * The width the figure may take, where the default (the window less 80) is
+   * too generous — between the Budget stepper's buttons, say. Given rather than
+   * measured: the field's width follows its text, so measuring it would feed
+   * the size back into itself.
+   */
+  maxWidth?: number;
 } & Pick<TextInputProps, 'autoFocus' | 'onFocus' | 'onBlur'>;
 
 /**
@@ -49,7 +65,20 @@ export function AmountInput({
   autoFocus,
   onFocus,
   onBlur,
+  size = 'lg',
+  maxWidth,
 }: AmountInputProps) {
+  const symbol = getActiveCurrency().symbol;
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const sheet = useBottomSheetAwareHandlers();
+
+  const chars = symbol.length + Math.max(value.length, 1);
+  const scale = Math.min(fontScale, MAX_SCALE);
+  const fontSize = Math.floor(
+    Math.min(FIGURE[size], (maxWidth ?? windowWidth - 80) / (chars * DIGIT_EM * scale)),
+  );
+  const figure = { fontSize, lineHeight: Math.round(fontSize * 1.12) };
+
   /* Owned here so focusing can select through it, and handed on so a parent
      can still move focus into the field. */
   const inputRef = useRef<TextInput>(null);
@@ -57,13 +86,17 @@ export function AmountInput({
 
   return (
     <View className="flex-row items-center justify-center">
-      <Typography className={value.length > 0 ? SYMBOL.filled : SYMBOL.empty}>
-        {getActiveCurrency().symbol}
+      <Typography
+        className={value.length > 0 ? SYMBOL.filled : SYMBOL.empty}
+        style={figure}
+        maxFontSizeMultiplier={MAX_SCALE}>
+        {symbol}
       </Typography>
       <TextInput
         ref={inputRef}
-        className="type-metric min-w-12 p-0 text-foreground"
-        style={INPUT_STYLE}
+        className="type-figure min-w-12 p-0 text-foreground"
+        style={[INPUT_STYLE, figure]}
+        maxFontSizeMultiplier={MAX_SCALE}
         value={value}
         onChangeText={(typed) => onChangeValue(acceptEntry(value, typed))}
         placeholder="0"
@@ -74,9 +107,13 @@ export function AmountInput({
         autoFocus={autoFocus}
         onFocus={(event) => {
           inputRef.current?.setSelection(0, value.length);
+          sheet.onFocus(event);
           onFocus?.(event);
         }}
-        onBlur={onBlur}
+        onBlur={(event) => {
+          sheet.onBlur(event);
+          onBlur?.(event);
+        }}
         accessibilityLabel={accessibilityLabel}
       />
     </View>

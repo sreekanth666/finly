@@ -47,6 +47,12 @@ export const accounts = sqliteTable(
     /** Credit cards only. 1–31; short months clamp (§4.5). */
     statementDay: integer('statement_day'),
     /**
+     * Credit cards only: the day of the month the bill is due, 1–31, short
+     * months clamped. Validated in the repository, not by a CHECK: adding one
+     * would make SQLite rebuild the table.
+     */
+    paymentDueDay: integer('payment_due_day'),
+    /**
      * Credit cards only (D20): what the user said they owed, and when. The
      * unpaid balance counts from this moment — spend before it is already in
      * the figure, and nothing earlier is ever re-read. Both null means the card

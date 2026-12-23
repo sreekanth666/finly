@@ -47,3 +47,13 @@ export function decideExport(kind: ExportKind, outcome: ShareOutcome): ExportDec
     notice: `No share app was available. ${noun} saved to ${outcome.uri}`,
   };
 }
+
+/** After this long without a backup, the last one stops being reassuring. */
+export const STALE_BACKUP_MS = 14 * 86_400_000;
+
+export type BackupState = 'never' | 'stale' | 'fresh';
+
+export function backupState(lastExportAt: number | null, now: number = Date.now()): BackupState {
+  if (lastExportAt === null) return 'never';
+  return now - lastExportAt > STALE_BACKUP_MS ? 'stale' : 'fresh';
+}

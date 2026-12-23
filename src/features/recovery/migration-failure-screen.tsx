@@ -89,44 +89,58 @@ export function MigrationFailureScreen({ error, onRetry }: MigrationFailureScree
     }
   };
 
+  const isExporting = exportState === 'working';
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <ScrollView contentContainerClassName="grow justify-center gap-6 px-6 py-10">
-        <View className="gap-3">
+      <ScrollView contentContainerClassName="grow gap-4 px-5 pb-6 pt-8">
+        <View className="gap-3 px-1">
           <Icon icon={TriangleAlert} color="danger" size={32} />
-          <Typography type="h2">Finly could not open your data</Typography>
-          <Typography type="body-sm" color="muted">
-            Nothing has been deleted. The database is still on this device — it just could not be
-            prepared for this version of the app. Save a copy before doing anything else.
+          <Typography accessibilityRole="header" className="type-headline">
+            Finly could not open your data
           </Typography>
         </View>
 
-        <View className="rounded-3xl bg-surface p-4">
-          <Typography type="body-xs" color="muted">
+        <View className="gap-5 rounded-[28px] bg-hero px-[22px] pb-[22px] pt-6">
+          <View className="gap-2">
+            <Typography accessibilityRole="header" className="type-title-sheet text-hero-foreground">
+              Save a copy before doing anything else
+            </Typography>
+            <Typography className="type-field text-hero-muted">
+              Nothing has been deleted. The database is still on this device — it just could not be
+              prepared for this version of the app.
+            </Typography>
+          </View>
+          <Button
+            tone="highlight"
+            label={isExporting ? 'Preparing…' : 'Save a copy of my data'}
+            icon={DatabaseBackup}
+            isBusy={isExporting}
+            onPress={handleExport}
+          />
+        </View>
+
+        {exportState === 'shared' ? (
+          <Typography accessibilityLiveRegion="polite" className="type-caption px-1 text-muted">
+            Saved. Keep that file somewhere safe — it is a complete copy.
+          </Typography>
+        ) : null}
+        {exportError !== null ? (
+          <Typography accessibilityRole="alert" selectable className="type-caption px-1 text-danger">
+            {exportError}
+          </Typography>
+        ) : null}
+
+        <View className="gap-1 rounded-3xl bg-surface px-5 py-4">
+          <Typography accessibilityRole="header" className="type-heading">
+            Error details
+          </Typography>
+          <Typography selectable className="type-caption text-muted">
             {error.message}
           </Typography>
         </View>
 
-        <View className="gap-3">
-          <Button
-            label={exportState === 'working' ? 'Preparing…' : 'Save a copy of my data'}
-            icon={DatabaseBackup}
-            isDisabled={exportState === 'working'}
-            onPress={handleExport}
-          />
-          {exportState === 'shared' ? (
-            <Typography type="body-xs" color="muted">
-              Saved. Keep that file somewhere safe — it is a complete copy.
-            </Typography>
-          ) : null}
-          {exportError !== null ? (
-            <Typography type="body-xs" className="text-danger">
-              {exportError}
-            </Typography>
-          ) : null}
-
-          <Button label="Try again" icon={RotateCw} tone="secondary" onPress={onRetry} />
-        </View>
+        <Button label="Try again" icon={RotateCw} tone="secondary" onPress={onRetry} />
       </ScrollView>
     </SafeAreaView>
   );

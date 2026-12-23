@@ -23,22 +23,17 @@ export function InlineError({
   onRetry,
 }: InlineErrorProps) {
   return (
-    <View className="flex-row items-center gap-2 rounded-2xl bg-surface px-4 py-3">
-      <Icon icon={TriangleAlert} color="warning" size={14} />
-      <Typography type="body-xs" color="muted" className="flex-1">
-        {message}
-      </Typography>
+    <View className="min-h-14 flex-row items-center gap-3 rounded-3xl bg-surface py-1 pr-3 pl-5">
+      <Icon icon={TriangleAlert} color="danger" size={20} />
+      <Typography className="type-body-sm flex-1 text-muted">{message}</Typography>
       {onRetry && (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Try loading again"
-          hitSlop={8}
           onPress={onRetry}
-          className="flex-row items-center gap-1 active:opacity-60">
-          <Icon icon={RotateCw} color="success" size={12} />
-          <Typography type="body-xs" weight="semibold" className="text-success">
-            Retry
-          </Typography>
+          className="min-h-12 flex-row items-center gap-1.5 px-2 active:opacity-60">
+          <Icon icon={RotateCw} color="link" size={16} />
+          <Typography className="type-button text-link">Retry</Typography>
         </Pressable>
       )}
     </View>

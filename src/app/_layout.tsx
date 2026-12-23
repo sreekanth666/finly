@@ -2,14 +2,14 @@ import '@/global.css';
 
 import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
 import { useEffect, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
-import { Uniwind } from 'uniwind';
+import { useUniwind } from 'uniwind';
 
 import migrations from '../../drizzle/migrations';
 import { scheduleCarryOverFlush } from '@/db/carry-over';
@@ -19,20 +19,14 @@ import { syncRunningBudgets } from '@/db/repositories/budgets';
 import { getCurrency, getFlag } from '@/db/repositories/settings';
 import { runSeed } from '@/db/seed';
 import { useCaptureSync, useShareIntake } from '@/features/capture/sync';
+import { DeletedExpenseToast } from '@/features/expenses/delete-undo';
 import { useReminderSync, useReminderTapRouting } from '@/features/reminders/hooks';
 import { AppLock } from '@/features/security/app-lock';
-import { useWidgetSync } from '@/features/widget/hooks';
+import { WidgetSync } from '@/features/widget/hooks';
 import { MigrationFailureScreen } from '@/features/recovery/migration-failure-screen';
 import { setActiveCurrency } from '@/domain/money';
 import { useAppColor } from '@/theme';
 import { appFonts } from '@/theme/fonts';
-
-/**
- * Zenith ships a single dark palette (see src/theme/tokens.css), so the theme is
- * pinned here instead of following the device. Switch to `'system'` once a light
- * palette exists.
- */
-Uniwind.setTheme('dark');
 
 SplashScreen.preventAutoHideAsync();
 
@@ -58,12 +52,6 @@ function ReminderSync() {
 
 function ReminderTapRouter() {
   useReminderTapRouting();
-  return null;
-}
-
-/* The same shape for the home-screen widget: redraws it as the database moves. */
-function WidgetSync() {
-  useWidgetSync();
   return null;
 }
 
@@ -94,6 +82,8 @@ export default function RootLayout() {
   const [isAppLockEnabled, setIsAppLockEnabled] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const router = useRouter();
+  /* Uniwind follows the phone unless told otherwise, so nothing sets a theme. */
+  const isDark = useUniwind().theme === 'dark';
 
   const [background, surface, foreground, border, accent] = useAppColor([
     'background',
@@ -167,10 +157,11 @@ export default function RootLayout() {
     return null;
   }
 
+  const baseTheme = isDark ? DarkTheme : DefaultTheme;
   const navigationTheme = {
-    ...DarkTheme,
+    ...baseTheme,
     colors: {
-      ...DarkTheme.colors,
+      ...baseTheme.colors,
       background,
       card: surface,
       text: foreground,
@@ -193,7 +184,7 @@ export default function RootLayout() {
       <KeyboardProvider statusBarTranslucent navigationBarTranslucent preserveEdgeToEdge>
         <HeroUINativeProvider>
           <ThemeProvider value={navigationTheme}>
-            <StatusBar style="light" />
+            <StatusBar style={isDark ? 'light' : 'dark'} />
             {/* The recovery screen renders inside the providers so it can use the
                 token layer, but instead of the Stack: no route may mount against a
                 database that failed to migrate. */}
@@ -261,6 +252,9 @@ export default function RootLayout() {
                 {/* Import is a task with its own steps, so it comes up over settings. */}
                 <Stack.Screen name="settings/import" options={{ presentation: 'modal' }} />
               </Stack>
+              {/* After the Stack, so it is drawn over whichever screen a delete
+                  returned to. */}
+              <DeletedExpenseToast />
               </AppLock>
               </>
             )}

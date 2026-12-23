@@ -11,7 +11,7 @@ export const SECTION_TITLES: Record<InboxSection, string> = {
   review: 'Needs review',
   maybe: 'Maybe',
   money_in: 'Money in',
-  filtered: 'Filtered',
+  filtered: 'Ignored messages',
 };
 
 export const SECTION_HINTS: Record<InboxSection, string> = {

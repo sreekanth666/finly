@@ -1,15 +1,12 @@
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { BottomSheet, Typography } from 'heroui-native';
-import { Check } from '@/components/icons';
-import { useMemo } from 'react';
+import { Typography } from 'heroui-native';
 import { Pressable, View } from 'react-native';
 
 import { Amount } from './amount';
-import { Icon } from './icon';
-import { VERTICAL_ONLY_PAN } from './sheet-pan';
+import { Meter } from './meter';
+import { Sheet } from './sheet';
 
 import type { PeriodResult } from '@/domain/budget';
-import { formatMinor, speakMinor } from '@/domain/money';
+import { absMinor, formatMinor, speakMinor } from '@/domain/money';
 import {
   currentPeriod,
   formatPeriodLong,
@@ -28,20 +25,44 @@ export type MonthPickerSheetProps = {
   onSelect: (period: PeriodKey) => void;
 };
 
-/** Pinned for the reason RulesHelpSheet gives; the list scrolls inside it. */
-const SNAP_POINTS = ['60%'];
+/**
+ * What can honestly be said about the months listed, or nothing. Only finished
+ * months are judged; the running one can still go either way.
+ */
+function subtitleFor(
+  periods: readonly PeriodResult[],
+  now: PeriodKey,
+  nameOf: (period: PeriodKey) => string,
+): string | undefined {
+  const done = periods.filter((month) => month.period < now);
+  const first = done[0];
+  if (first === undefined || done.some((month) => month.budget <= 0)) return undefined;
+
+  const within = done.filter((month) => !month.isOverspent).length;
+  if (within < done.length) {
+    return done.length === 1
+      ? `${nameOf(first.period)} went over budget`
+      : `${within} of ${done.length} past months were within budget`;
+  }
+
+  /* One limit for all of them, or there is no single figure to name. */
+  const limit = done.every((month) => month.budget === first.budget)
+    ? formatMinor(first.budget, { showFraction: false })
+    : 'budget';
+  if (done.length === 1) return `${nameOf(first.period)} was within ${limit}`;
+
+  /* "Every month" would read as including this one, which may be over already. */
+  const isOverNow = periods.some((month) => month.period === now && month.isOverspent);
+  return `Every ${isOverNow ? 'past ' : ''}month was within ${limit}`;
+}
 
 /**
- * Which month Balance shows, from the month name in its header.
+ * Which month Home shows, from the month name in its header.
  *
  * Newest first, so the first row is always the month being lived in: it is
- * the way back from any older one, and says "This month" rather than naming a
- * month the header is already naming. Each row carries what that month cost
- * against its budget, which is most of what anyone opens a list of months to
- * find.
- *
- * Controlled from the header and mounted for its whole life, for the reason
- * TransactionFilters gives.
+ * the way back from any older one. Each row carries what that month cost and
+ * how much of its budget that was, which is most of what anyone opens a list of
+ * months to find.
  */
 export function MonthPickerSheet({
   isOpen,
@@ -50,81 +71,77 @@ export function MonthPickerSheet({
   selected,
   onSelect,
 }: MonthPickerSheetProps) {
-  const rows = useMemo(() => [...periods].reverse(), [periods]);
+  const rows = [...periods].reverse();
 
   const now = currentPeriod();
   const thisYear = parsePeriod(now).year;
+  const nameOf = (period: PeriodKey) =>
+    parsePeriod(period).year === thisYear ? formatPeriodMonth(period) : formatPeriodLong(period);
 
   return (
-    <BottomSheet isOpen={isOpen} onOpenChange={onOpenChange}>
-      <BottomSheet.Portal>
-        <BottomSheet.Overlay />
-        <BottomSheet.Content
-          snapPoints={SNAP_POINTS}
-          enableDynamicSizing={false}
-          enableOverDrag={false}
-          {...VERTICAL_ONLY_PAN}
-          contentContainerClassName="h-full">
-          <BottomSheetScrollView>
-            <View className="gap-2 pb-8">
-              <BottomSheet.Title>Choose a month</BottomSheet.Title>
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
+      title="Choose a month"
+      roomy
+      subtitle={subtitleFor(periods, now, nameOf)}>
+      <View className="gap-2.5">
+        {rows.map((row) => {
+          const isSelected = row.period === selected;
+          const name = nameOf(row.period);
+          const { spent, available } = row;
+          const over = row.isOverspent ? absMinor(row.remaining) : null;
+          /* Carry-over can leave nothing to divide by. */
+          const progress = available > 0 ? spent / available : row.isOverspent ? 1 : 0;
 
-              <View>
-                {rows.map((row) => {
-                  const isSelected = row.period === selected;
-                  const isNow = row.period === now;
-                  const name =
-                    parsePeriod(row.period).year === thisYear
-                      ? formatPeriodMonth(row.period)
-                      : formatPeriodLong(row.period);
-                  const budget = formatMinor(row.budget, { showFraction: false });
+          const spoken = [
+            row.period === now ? 'This month' : null,
+            name,
+            `${speakMinor(spent)} spent`,
+            over !== null
+              ? `${speakMinor(over)} over budget`
+              : row.budget > 0
+                ? `${speakMinor(row.remaining)} left`
+                : null,
+          ]
+            .filter((part) => part !== null)
+            .join(', ');
 
-                  return (
-                    <Pressable
-                      key={row.period}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isSelected }}
-                      accessibilityLabel={`${isNow ? 'This month, ' : ''}${name}, ${speakMinor(row.spent)} spent of ${budget}`}
-                      onPress={() => {
-                        onSelect(row.period);
-                        onOpenChange(false);
-                      }}
-                      className="flex-row items-center gap-3 border-b border-border py-3 active:opacity-60">
-                      <View className="flex-1">
-                        <Typography type="body" weight={isSelected ? 'semibold' : 'medium'}>
-                          {isNow ? 'This month' : name}
-                        </Typography>
-                        {isNow && (
-                          <Typography type="body-xs" color="muted">
-                            {name}
-                          </Typography>
-                        )}
-                      </View>
-
-                      <View className="items-end">
-                        <Amount
-                          value={row.spent}
-                          className="type-amount-sm text-foreground"
-                          fractionClassName="type-amount-sm"
-                          showFraction={false}
-                        />
-                        <Typography type="body-xs" color="muted">
-                          {`of ${budget}`}
-                        </Typography>
-                      </View>
-
-                      {/* Reserved on every row so the figures stay in one column. */}
-                      <View className="w-5 items-center">
-                        {isSelected && <Icon icon={Check} color="accent" size={18} />}
-                      </View>
-                    </Pressable>
-                  );
-                })}
+          return (
+            <Pressable
+              key={row.period}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={spoken}
+              onPress={() => {
+                onSelect(row.period);
+                onOpenChange(false);
+              }}
+              className={`min-h-[76px] justify-center gap-2 rounded-[22px] px-5 py-3 active:opacity-60 ${isSelected ? 'bg-surface-secondary' : 'bg-surface'}`}>
+              <View className="flex-row flex-wrap items-center justify-between gap-x-3">
+                <Typography className="type-heading-card shrink text-foreground" numberOfLines={1}>
+                  {name}
+                </Typography>
+                <View className="flex-row items-baseline gap-1">
+                  <Amount value={spent} showFraction={false} className="type-amount text-foreground" />
+                  <Typography type="body" color="muted">
+                    spent
+                  </Typography>
+                </View>
               </View>
-            </View>
-          </BottomSheetScrollView>
-        </BottomSheet.Content>
-      </BottomSheet.Portal>
-    </BottomSheet>
+
+              <Meter progress={progress} tone={over === null ? 'accent' : 'danger'} />
+
+              {/* In words as well, so it does not rest on the red bar. */}
+              {over !== null && (
+                <Typography className="type-caption text-danger">
+                  {`${formatMinor(over, { showFraction: over < 100 })} over budget`}
+                </Typography>
+              )}
+            </Pressable>
+          );
+        })}
+      </View>
+    </Sheet>
   );
 }

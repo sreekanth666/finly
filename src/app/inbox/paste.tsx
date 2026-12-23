@@ -1,11 +1,10 @@
 import { router } from 'expo-router';
-import { Input, Typography } from 'heroui-native';
 import { X } from '@/components/icons';
 import { useState } from 'react';
-import { View } from 'react-native';
 
 import { Button } from '@/components/button';
 import { FormScreen } from '@/components/form-screen';
+import { TextField } from '@/components/text-field';
 import { useSubmitOnce } from '@/db/use-action';
 import { usePasteMessage } from '@/features/capture/hooks';
 
@@ -36,36 +35,25 @@ export default function PasteMessageScreen() {
       closeIcon={X}
       closeLabel="Close"
       onClose={() => router.back()}
-      contentContainerClassName="gap-4 px-5 pb-6 pt-2"
+      contentContainerClassName="px-5 pb-6 pt-3"
       footer={
-        <>
-          {paste.errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
-              {paste.errorMessage}
-            </Typography>
-          )}
-          <Button
-            label={paste.isPending ? 'Reading…' : 'Read it'}
-            isDisabled={!canRead}
-            onPress={() => void readOnce.submit(text)}
-          />
-        </>
-      }>
-      <Typography type="body-sm" color="muted">
-        Copy a payment message from your bank, card or UPI app and paste it here. It is read on this phone and waits
-        in the inbox for you to confirm. Nothing is sent anywhere.
-      </Typography>
-      <View>
-        <Input
-          placeholder="ICICI Bank Acct XX316 debited for Rs 720.00 on 02-Sep-26; …"
-          value={text}
-          onChangeText={setText}
-          multiline
-          numberOfLines={8}
-          autoFocus
-          accessibilityLabel="Payment message"
+        <Button
+          label={paste.isPending ? 'Reading…' : 'Read it'}
+          isDisabled={!canRead}
+          onPress={() => void readOnce.submit(text)}
         />
-      </View>
+      }>
+      <TextField
+        placeholder="ICICI Bank Acct XX316 debited for Rs 720.00 on 02-Sep-26; …"
+        value={text}
+        onChangeText={setText}
+        multiline
+        numberOfLines={8}
+        autoFocus
+        accessibilityLabel="Payment message"
+        helper="Copy a payment message from your bank, card or UPI app and paste it here. It is read on this phone and waits in the inbox for you to confirm. Nothing is sent anywhere."
+        error={paste.errorMessage}
+      />
     </FormScreen>
   );
 }

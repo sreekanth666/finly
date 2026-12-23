@@ -54,7 +54,7 @@ export default function EditExpenseScreen() {
   return (
     <ExpenseForm
       title="Edit expense"
-      submitLabel="Save changes"
+      submitLabel="Save"
       isPrefilled
       categories={categories.data ?? []}
       accounts={accounts.data ?? []}

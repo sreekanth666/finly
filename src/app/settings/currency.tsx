@@ -1,13 +1,11 @@
-import { router } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { ArrowLeft, TriangleAlert } from '@/components/icons';
-import { Alert, ScrollView, View } from 'react-native';
+import { TriangleAlert } from '@/components/icons';
+import { Alert, View } from 'react-native';
 
 import { CurrencyPicker } from '@/components/currency-picker';
+import { ErrorState } from '@/components/error-state';
 import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
-import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
+import { SettingsScreenFrame } from '@/components/settings-screen';
 import { useDbQuery } from '@/db/live';
 import { getCurrency, setCurrency } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
@@ -48,37 +46,28 @@ export default function CurrencySettingsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-1 px-3 pt-2">
-        <IconButton icon={ArrowLeft} label="Back" onPress={() => router.back()} />
-        <Typography type="body" weight="semibold">
-          Currency
+    <SettingsScreenFrame title="Currency">
+      {current.error !== null ? (
+        <ErrorState error={current.error} onRetry={current.refetch} />
+      ) : (
+        current.data !== undefined && (
+          <CurrencyPicker selected={current.data.code} onSelect={choose} />
+        )
+      )}
+
+      {save.errorMessage !== null && (
+        <Typography accessibilityRole="alert" className="type-caption px-1 text-danger">
+          {save.errorMessage}
+        </Typography>
+      )}
+
+      <View className="flex-row items-start gap-3 rounded-3xl bg-surface p-5">
+        <Icon icon={TriangleAlert} color="warning" size={20} />
+        <Typography className="type-caption flex-1 text-muted">
+          Changing this converts nothing. Every amount you have recorded stays the number it
+          already was — only the symbol and the way digits are grouped change.
         </Typography>
       </View>
-
-      <ScrollView
-        contentContainerClassName="gap-4 px-5 pb-8 pt-4"
-        showsVerticalScrollIndicator={false}>
-        <SectionHeader label="Show amounts in" />
-
-        {current.data !== undefined && (
-          <CurrencyPicker selected={current.data.code} onSelect={choose} />
-        )}
-
-        <View className="flex-row items-start gap-3 rounded-3xl bg-surface p-4">
-          <Icon icon={TriangleAlert} color="warning" size={16} />
-          <Typography type="body-xs" color="muted" className="flex-1">
-            Changing this converts nothing. Every amount you have recorded stays the number it
-            already was — only the symbol and the way digits are grouped change.
-          </Typography>
-        </View>
-
-        {save.errorMessage !== null && (
-          <Typography type="body-xs" className="px-1 text-danger">
-            {save.errorMessage}
-          </Typography>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+    </SettingsScreenFrame>
   );
 }

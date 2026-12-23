@@ -7,6 +7,7 @@ import { useDbQuery, type TableName } from '@/db/live';
 import {
   countAccountReferences,
   getAccount,
+  listAccounts,
   listCreditCards,
   type AccountReferences,
 } from '@/db/repositories/accounts';
@@ -15,11 +16,18 @@ import {
   paidSince,
   type CardPaymentListItem,
 } from '@/db/repositories/card-payments';
-import { cardSpendSince, cycleSpend } from '@/db/repositories/expenses';
+import {
+  cardSpendSince,
+  cycleSpend,
+  listExpensePage,
+  type ExpenseListItem,
+} from '@/db/repositories/expenses';
 import type { AccountRow } from '@/db/schema';
 import { cardBalance } from '@/domain/card-balance';
+import { cardSchedule, compareCardSchedules, type CardSchedule } from '@/domain/card-schedule';
 import { asMinor, ZERO_MINOR, type Minor } from '@/domain/money';
 import { cycleWindow, type UtilisationBand } from '@/domain/utilisation';
+import { useToday } from '@/features/clock/hooks';
 
 const CARD_TABLES: readonly TableName[] = ['accounts', 'expenses', 'settlements', 'card_payments'];
 
@@ -39,6 +47,10 @@ export type CardStanding = {
   utilisation: number;
   band: UtilisationBand;
   daysToStatement: number;
+  statementDay: number | null;
+  paymentDueDay: number | null;
+  /** Next statement and due dates; nulls where the card lacks the day. */
+  schedule: CardSchedule;
 };
 
 /**
@@ -79,12 +91,16 @@ function standingOf(card: AccountRow, now: number, database: Db): CardStanding {
     utilisation: balance.utilisation,
     band: balance.band,
     daysToStatement: window.daysToStatement,
+    statementDay: card.statementDay,
+    paymentDueDay: card.paymentDueDay,
+    schedule: cardSchedule(card, now),
   };
 }
 
 /** One row per credit card: what it owes, or what it has carried this cycle. */
 export function useCardStandings() {
-  return useDbQuery<CardStanding[]>('card-standings', CARD_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<CardStanding[]>(`card-standings:${today}`, CARD_TABLES, (database) => {
     const now = Date.now();
     return listCreditCards(database).map((card) => standingOf(card, now, database));
   });
@@ -94,7 +110,12 @@ export type CardView = {
   account: AccountRow;
   standing: CardStanding;
   payments: CardPaymentListItem[];
+  /** What `standing.cycleSpendMinor` adds up, newest first. */
+  cycleExpenses: ExpenseListItem[];
 } | null;
+
+/** More than a card sees in a month. */
+const CYCLE_LIMIT = 500;
 
 /**
  * One card, for its own screen. Null when it is gone or is not a card — an
@@ -102,14 +123,49 @@ export type CardView = {
  * list, a card with no limit is still shown: it can owe and be paid.
  */
 export function useCard(id: string) {
-  return useDbQuery<CardView>(`card:${id}`, CARD_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<CardView>(`card:${id}:${today}`, CARD_TABLES, (database) => {
     const account = getAccount(id, database);
     if (account === null || account.deletedAt !== null || account.type !== 'credit_card') return null;
 
+    const now = Date.now();
+    const window = cycleWindow(account.statementDay ?? 1, now);
+
     return {
       account,
-      standing: standingOf(account, Date.now(), database),
+      standing: standingOf(account, now, database),
       payments: listCardPayments(id, database),
+      cycleExpenses: listExpensePage(
+        { accountIds: [id], fromMs: window.startMs, toMs: window.endMs },
+        { limit: CYCLE_LIMIT, offset: 0 },
+        database,
+      ),
+    };
+  });
+}
+
+export type AccountsOverview = {
+  /** Every card, next date first; cards without dates keep their own order, last. */
+  cards: CardStanding[];
+  banks: AccountRow[];
+  /** Cash and wallets. */
+  cash: AccountRow[];
+};
+
+/** The Accounts tab. Archived accounts are left out. */
+export function useAccountsOverview() {
+  const today = useToday();
+  return useDbQuery<AccountsOverview>(`accounts-overview:${today}`, CARD_TABLES, (database) => {
+    const now = Date.now();
+    const rows = listAccounts({}, database);
+
+    return {
+      cards: rows
+        .filter((row) => row.type === 'credit_card')
+        .map((row) => standingOf(row, now, database))
+        .sort((a, b) => compareCardSchedules(a.schedule, b.schedule)),
+      banks: rows.filter((row) => row.type === 'bank'),
+      cash: rows.filter((row) => row.type === 'cash' || row.type === 'wallet'),
     };
   });
 }

@@ -40,6 +40,7 @@ import {
 import { settlements } from '@/db/schema';
 import { db, type DbLike } from '@/db/client';
 import { withSuppressedInvalidation } from '@/db/live';
+import { setSetting } from '@/db/repositories/settings';
 import { writeTransaction } from '@/db/transaction';
 import { sql } from 'drizzle-orm';
 
@@ -47,10 +48,11 @@ export const BACKUP_FORMAT = 'finly.backup';
 /**
  * 2 added the review inbox's two tables (D17). 3 added taught templates
  * (D18). 4 added card payments (D20); the owed anchor rides along on the
- * account rows. An older file restores with the newer tables empty;
- * `insertAll` already treats a missing table as none.
+ * account rows. 5 added the accounts' payment due day. An older file restores
+ * with the newer tables empty (`insertAll` treats a missing table as none) and
+ * the newer columns null.
  */
-export const BACKUP_VERSION = 4;
+export const BACKUP_VERSION = 5;
 
 export type BackupData = {
   categories: CategoryRow[];
@@ -194,6 +196,11 @@ export async function restoreBackup(
       insertAll(ruleConditions, data.ruleConditions);
       insertAll(ruleActions, data.ruleActions);
       insertAll(settings, data.settings);
+      /* The file was written before its own export was recorded, so without this
+         a restored phone says it was never backed up. */
+      if (Number.isFinite(backup.exportedAt)) {
+        setSetting('last_export_at', String(backup.exportedAt), tx);
+      }
       insertAll(capturedMessages, data.capturedMessages);
       insertAll(detectedTransactions, data.detectedTransactions);
       insertAll(captureTemplates, data.captureTemplates);
