@@ -8,6 +8,7 @@
  */
 
 import { groupByLocalDay, type DayGroup } from '@/domain/feed';
+import { dayBounds } from '@/domain/period';
 
 import { useDbQuery, type TableName } from '@/db/live';
 import {
@@ -17,11 +18,15 @@ import {
   listExpensePage,
   listRecentExpenses,
   listRecentItems,
+  sumExpenses,
+  updateExpenseFields,
   type ExpenseDetail,
+  type ExpenseFieldsPatch,
   type ExpenseFilter,
   type ExpenseListItem,
 } from '@/db/repositories/expenses';
 import { listSettlements, type SettlementListItem } from '@/db/repositories/settlements';
+import { useAction } from '@/db/use-action';
 
 /* A feed row shows its category and account, and its amount depends on
    settlements, so all four tables invalidate it. */
@@ -36,6 +41,8 @@ const filterKey = (filter: ExpenseFilter): string =>
     (filter.accountIds ?? []).join('|'),
     filter.search ?? '',
     filter.budgetScope ?? '',
+    filter.fromMs ?? '',
+    filter.toMs ?? '',
   ].join('~');
 
 export type ExpenseFeed = {
@@ -53,11 +60,26 @@ export function useExpenseFeed(filter: ExpenseFilter, limit: number) {
       const rows = listExpensePage(filter, { limit, offset: 0 }, database);
       const total = countExpenses(filter, database);
 
-      return {
-        groups: groupByLocalDay(rows),
-        total,
-        hasMore: rows.length < total,
-      };
+      const groups = groupByLocalDay(rows);
+      const hasMore = rows.length < total;
+
+      /* The page may stop mid-day; that day's header still totals the whole of it. */
+      const last = groups[groups.length - 1];
+      if (hasMore && last !== undefined) {
+        const bounds = dayBounds(last.occurredAt);
+        const day = sumExpenses(
+          {
+            ...filter,
+            fromMs: Math.max(bounds.startMs, filter.fromMs ?? bounds.startMs),
+            toMs: Math.min(bounds.endMs, filter.toMs ?? bounds.endMs),
+          },
+          database,
+        );
+        last.totalMinor = day.totalMinor;
+        last.isComplete = day.count === last.items.length;
+      }
+
+      return { groups, total, hasMore };
     },
   );
 }
@@ -97,4 +119,9 @@ export function useEntryDefaults(suggestionCount = 8) {
       recentItems: listRecentItems(suggestionCount, database),
     }),
   );
+}
+
+/** Editing one field where it is shown: category, account, budget flag or note. */
+export function useUpdateExpenseFields() {
+  return useAction((id: string, patch: ExpenseFieldsPatch) => updateExpenseFields(id, patch));
 }

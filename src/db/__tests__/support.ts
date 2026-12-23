@@ -8,7 +8,8 @@
  *
  * They exercise the SQL contract, not the TypeScript repository wrappers:
  * `expo-sqlite` is native and has no Node build, so the drizzle instance the
- * repositories import cannot be constructed here. What that still covers is
+ * repositories import cannot be constructed here (`drizzle-support.ts` stands
+ * one in for the tests that run the repositories themselves). What that still covers is
  * every constraint, every aggregate and every cascade — which is where §8's
  * three named invariants actually live.
  */
@@ -60,8 +61,8 @@ export function seedCatalogue(database: DatabaseSync): void {
      values ('c-food','Food','UtensilsCrossed','accent','chart-1',1,0,0,${NOW},${NOW})`,
   );
   database.exec(
-    `insert into accounts (id,name,type,credit_limit_minor,statement_day,color_token,sort_order,is_archived,created_at,updated_at)
-     values ('a-card','HDFC','credit_card',400000,31,'accent',0,0,${NOW},${NOW})`,
+    `insert into accounts (id,name,type,credit_limit_minor,statement_day,payment_due_day,color_token,sort_order,is_archived,created_at,updated_at)
+     values ('a-card','HDFC','credit_card',400000,31,18,'accent',0,0,${NOW},${NOW})`,
   );
 }
 

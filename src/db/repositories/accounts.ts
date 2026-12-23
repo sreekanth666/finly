@@ -37,6 +37,8 @@ export type AccountInput = {
   last4?: string | null;
   creditLimitMinor?: Minor | null;
   statementDay?: number | null;
+  /** Absent leaves a stored due day alone on update; null clears it. */
+  paymentDueDay?: number | null;
   colorToken: string;
 };
 
@@ -75,6 +77,11 @@ function validate(input: AccountInput): void {
     throw new ValidationError('statementDay', 'A statement day is between 1 and 31.');
   }
 
+  const due = input.paymentDueDay;
+  if (due != null && !(Number.isInteger(due) && due >= 1 && due <= 31)) {
+    throw new ValidationError('paymentDueDay', 'A payment due day is between 1 and 31.');
+  }
+
   if (input.type === 'credit_card' && (input.creditLimitMinor ?? 0) <= 0) {
     throw new ValidationError('creditLimit', 'A credit card needs a credit limit.');
   }
@@ -94,6 +101,9 @@ const normalise = (input: AccountInput) => {
     // quietly show up in utilisation, so they are dropped rather than stored.
     creditLimitMinor: isCard ? (input.creditLimitMinor ?? null) : null,
     statementDay: isCard ? (input.statementDay ?? null) : null,
+    ...(isCard && input.paymentDueDay === undefined
+      ? {}
+      : { paymentDueDay: isCard ? (input.paymentDueDay ?? null) : null }),
     /* A card turned into a bank account stops owing anything. Left alone, the
        anchor would come back to life if it were ever turned back. */
     ...(isCard ? {} : { openingOwedMinor: null, openingOwedAt: null }),

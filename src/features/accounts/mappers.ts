@@ -16,7 +16,10 @@ import { toAccountColorToken } from './presentation';
 export function draftToInput(draft: AccountDraft): AccountInput {
   const isCard = draft.type === 'credit_card';
   const limit = parseMinor(draft.creditLimit);
-  const day = Number(draft.statementDay.trim());
+  const dayOfMonth = (text: string): number | null => {
+    const day = Number(text.trim());
+    return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+  };
 
   return {
     name: draft.name,
@@ -26,7 +29,8 @@ export function draftToInput(draft: AccountDraft): AccountInput {
     // Only a card carries these; anywhere else they would satisfy the schema and
     // then quietly show up in a utilisation figure.
     creditLimitMinor: isCard ? limit : null,
-    statementDay: isCard && Number.isInteger(day) && day >= 1 && day <= 31 ? day : null,
+    statementDay: isCard ? dayOfMonth(draft.statementDay) : null,
+    paymentDueDay: isCard ? dayOfMonth(draft.paymentDueDay) : null,
     colorToken: draft.colorToken,
   };
 }
@@ -39,6 +43,7 @@ export function rowToDraft(row: AccountRow): AccountDraft {
     last4: row.last4 ?? '',
     creditLimit: row.creditLimitMinor === null ? '' : minorToEntry(row.creditLimitMinor as Minor),
     statementDay: row.statementDay === null ? '' : String(row.statementDay),
+    paymentDueDay: row.paymentDueDay === null ? '' : String(row.paymentDueDay),
     colorToken: toAccountColorToken(row.colorToken),
   };
 }

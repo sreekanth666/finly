@@ -41,6 +41,7 @@ export function runDevSeed(database: DbLike = db): DevSeedResult {
       creditLimitMinor: rupees(400000),
       // A 31st statement day, precisely so short-month clamping gets exercised.
       statementDay: 31,
+      paymentDueDay: 18,
       colorToken: 'accent',
     },
     database,

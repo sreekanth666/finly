@@ -170,6 +170,15 @@ export const startOfLocalDay = (ms: number): number => {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 };
 
+/** The local day an instant falls in, half-open like `periodBounds`. */
+export function dayBounds(ms: number): { startMs: number; endMs: number } {
+  const date = new Date(ms);
+  return {
+    startMs: startOfLocalDay(ms),
+    endMs: new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime(),
+  };
+}
+
 /** 'YYYY-MM-DD' in local time — the key the transaction feed groups on. */
 export function dayKey(ms: number): string {
   const date = new Date(ms);

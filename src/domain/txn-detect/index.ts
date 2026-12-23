@@ -332,6 +332,7 @@ export {
   type DuplicateFacts,
 } from './match';
 export { categoryNameFor } from './merchants';
+export { messageSpans, type MessageSpan, type SpanFacts, type SpanField } from './spans';
 export { suggest, type CategoryLike, type SuggestContext, type Suggestion } from './suggest';
 export {
   batchPrompt,
@@ -344,6 +345,7 @@ export {
   INBOX_SECTIONS,
   isDoubted,
   isFiled,
+  readyToAdd,
   redactCodes,
   RETENTION_CHOICES,
   sectionOf,

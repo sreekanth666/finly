@@ -86,6 +86,9 @@ export type ExpenseFilter = {
   search?: string;
   /** One side of the counts-to-budget flag (D3). Absent means both. */
   budgetScope?: BudgetScope;
+  /** A half-open stretch of time, narrower than a month: one day, one card cycle. */
+  fromMs?: number;
+  toMs?: number;
 };
 
 /* -------------------------------------------------------------------------- */
@@ -118,6 +121,13 @@ function buildWhere(filter: ExpenseFilter) {
   }
   if (filter.budgetScope !== undefined) {
     clauses.push(eq(expenses.countsToBudget, filter.budgetScope === 'budget'));
+  }
+
+  if (filter.fromMs !== undefined) {
+    clauses.push(gte(expenses.occurredAt, filter.fromMs));
+  }
+  if (filter.toMs !== undefined) {
+    clauses.push(lt(expenses.occurredAt, filter.toMs));
   }
 
   const search = filter.search?.trim();
@@ -208,6 +218,70 @@ export function listExpensePage(
 
 export const countExpenses = (filter: ExpenseFilter, database: DbLike = db): number =>
   database.select({ n: count() }).from(expenses).where(buildWhere(filter)).get()?.n ?? 0;
+
+/** How many rows a filter matches and what they come to, settlements deducted. */
+export function sumExpenses(
+  filter: ExpenseFilter,
+  database: DbLike = db,
+): { count: number; totalMinor: Minor } {
+  const settled = settledTotals(database);
+
+  const row = database
+    .select({
+      n: sql<number>`count(*)`,
+      total: sql<number>`coalesce(sum(max(0, ${expenses.amountMinor} - coalesce(${settled.total}, 0))), 0)`,
+    })
+    .from(expenses)
+    .leftJoin(settled, eq(settled.expenseId, expenses.id))
+    .where(buildWhere(filter))
+    .get();
+
+  return { count: row?.n ?? 0, totalMinor: asMinor(row?.total ?? 0) };
+}
+
+export type SpendRow = {
+  id: string;
+  item: string;
+  occurredAt: number;
+  budgetPeriod: PeriodKey;
+  effectiveMinor: Minor;
+  countsToBudget: boolean;
+  categoryName: string | null;
+  accountId: string | null;
+  accountName: string | null;
+  accountColorToken: string | null;
+};
+
+/**
+ * Every expense of a run of months, in and out of the budget, with only the
+ * columns Insights reads. It looks back two years, so no message text or notes.
+ */
+export function listSpendRows(from: PeriodKey, to: PeriodKey, database: DbLike = db): SpendRow[] {
+  const settled = settledTotals(database);
+
+  return database
+    .select({
+      id: expenses.id,
+      item: expenses.item,
+      occurredAt: expenses.occurredAt,
+      budgetPeriod: expenses.budgetPeriod,
+      effective: sql<number>`max(0, ${expenses.amountMinor} - coalesce(${settled.total}, 0))`,
+      countsToBudget: expenses.countsToBudget,
+      categoryName: categories.name,
+      accountId: expenses.accountId,
+      accountName: accounts.name,
+      accountColorToken: accounts.colorToken,
+    })
+    .from(expenses)
+    .leftJoin(settled, eq(settled.expenseId, expenses.id))
+    .leftJoin(categories, eq(categories.id, expenses.categoryId))
+    .leftJoin(accounts, eq(accounts.id, expenses.accountId))
+    .where(
+      and(alive, gte(expenses.budgetPeriod, from), sql`${expenses.budgetPeriod} <= ${to}`),
+    )
+    .all()
+    .map(({ effective, ...row }) => ({ ...row, effectiveMinor: asMinor(effective) }));
+}
 
 export const listRecentExpenses = (limit: number, database: DbLike = db): ExpenseListItem[] =>
   listExpensePage({}, { limit, offset: 0 }, database);
@@ -564,6 +638,51 @@ export function updateExpense(id: string, input: ExpenseInput, database: DbLike 
       existing.countsToBudget !== values.countsToBudget
     ) {
       markCarryDirtyForMove(existing.budgetPeriod, values.budgetPeriod, tx);
+    }
+  }, database);
+}
+
+/** The fields that can be changed where they are shown. Absent means unchanged. */
+export type ExpenseFieldsPatch = {
+  categoryId?: string | null;
+  accountId?: string | null;
+  countsToBudget?: boolean;
+  note?: string | null;
+};
+
+/**
+ * One field of an expense, without touching the rest. Amount, item and date are
+ * left to `updateExpense`, so nothing here can fall below what was settled or
+ * move the expense to another month.
+ */
+export function updateExpenseFields(
+  id: string,
+  patch: ExpenseFieldsPatch,
+  database: DbLike = db,
+): void {
+  writeTransaction((tx) => {
+    const existing = tx
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.id, id), alive))
+      .get();
+    if (existing === undefined) throw new NotFoundError('Expense', id);
+
+    const note = patch.note === undefined ? undefined : patch.note?.trim() || null;
+
+    tx.update(expenses)
+      .set({
+        ...(patch.categoryId === undefined ? {} : { categoryId: patch.categoryId }),
+        ...(patch.accountId === undefined ? {} : { accountId: patch.accountId }),
+        ...(patch.countsToBudget === undefined ? {} : { countsToBudget: patch.countsToBudget }),
+        ...(note === undefined ? {} : { note }),
+        updatedAt: Date.now(),
+      })
+      .where(eq(expenses.id, id))
+      .run();
+
+    if (patch.countsToBudget !== undefined && patch.countsToBudget !== existing.countsToBudget) {
+      markCarryDirty(existing.budgetPeriod, tx);
     }
   }, database);
 }

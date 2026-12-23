@@ -15,6 +15,7 @@
  * would train the user to ignore it.
  */
 
+import { sumMinor, ZERO_MINOR, type Minor } from '@/domain/money';
 import { formatDateLong, formatTime } from '@/domain/period';
 
 import { appHint, isSmsApp } from './sources';
@@ -122,15 +123,33 @@ export const canAddInBatch = (
   appCurrency = 'INR',
 ): boolean => sectionOf(candidate) === 'review' && canConfirmInOneTap(candidate, appCurrency);
 
-/** A batch add splits into what goes in and what stays for a look (D17). */
-export function splitForAdd<T extends Parameters<typeof canAddInBatch>[0]>(
+/**
+ * A batch add splits into what goes in and what stays for a look (D17). A
+ * payment that may already have been typed in (`sameAs`) stays: adding it
+ * unasked would count it twice.
+ */
+export function splitForAdd<T extends Parameters<typeof canAddInBatch>[0] & { sameAs?: object | null }>(
   candidates: readonly T[],
   appCurrency = 'INR',
 ): { addable: T[]; skipped: T[] } {
   const addable: T[] = [];
   const skipped: T[] = [];
-  for (const candidate of candidates) (canAddInBatch(candidate, appCurrency) ? addable : skipped).push(candidate);
+  for (const candidate of candidates) {
+    const takes = candidate.sameAs == null && canAddInBatch(candidate, appCurrency);
+    (takes ? addable : skipped).push(candidate);
+  }
   return { addable, skipped };
+}
+
+/** What one tap can add from these, for "Add 3 ready". */
+export function readyToAdd<
+  T extends Parameters<typeof splitForAdd>[0][number] & { amountMinor: Minor | null },
+>(candidates: readonly T[], appCurrency = 'INR'): { count: number; totalMinor: Minor } {
+  const { addable } = splitForAdd(candidates, appCurrency);
+  return {
+    count: addable.length,
+    totalMinor: sumMinor(addable.map((candidate) => candidate.amountMinor ?? ZERO_MINOR)),
+  };
 }
 
 export type BatchAction = 'add' | 'discard' | 'discard_filtered';

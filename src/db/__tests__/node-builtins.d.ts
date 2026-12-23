@@ -27,6 +27,7 @@ declare module 'node:sqlite' {
     all(...params: SQLValue[]): unknown[];
     get(...params: SQLValue[]): unknown;
     run(...params: SQLValue[]): { changes: number; lastInsertRowid: number };
+    setReturnArrays(enabled: boolean): void;
   }
 
   export class DatabaseSync {

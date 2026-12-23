@@ -560,7 +560,12 @@ export function getCandidateDetail(id: string, database: DbLike = db): Candidate
 }
 
 /** How much is stored, for the settings screen. */
-export function captureStats(database: DbLike = db): { messages: number; pending: number } {
+export function captureStats(database: DbLike = db): {
+  messages: number;
+  pending: number;
+  /** When the newest stored notification arrived. Retention can leave none. */
+  lastAlertAt: number | null;
+} {
   const messages = database.select({ n: count() }).from(capturedMessages).get()?.n ?? 0;
   const pending =
     database
@@ -568,7 +573,13 @@ export function captureStats(database: DbLike = db): { messages: number; pending
       .from(detectedTransactions)
       .where(and(alive, eq(detectedTransactions.status, 'pending')))
       .get()?.n ?? 0;
-  return { messages, pending };
+  const lastAlertAt =
+    database
+      .select({ at: sql<number | null>`max(${capturedMessages.receivedAt})` })
+      .from(capturedMessages)
+      .where(and(eq(capturedMessages.source, 'notification'), isNull(capturedMessages.deletedAt)))
+      .get()?.at ?? null;
+  return { messages, pending, lastAlertAt };
 }
 
 /* -------------------------------------------------------------------------- */

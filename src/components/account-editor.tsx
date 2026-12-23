@@ -26,6 +26,7 @@ export type AccountDraft = {
   last4: string;
   creditLimit: string;
   statementDay: string;
+  paymentDueDay: string;
   colorToken: AccountColorToken;
 };
 
@@ -36,6 +37,7 @@ const EMPTY_DRAFT: AccountDraft = {
   last4: '',
   creditLimit: '',
   statementDay: '',
+  paymentDueDay: '',
   colorToken: 'accent',
 };
 
