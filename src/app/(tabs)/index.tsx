@@ -15,7 +15,6 @@ import { ReviewBanner } from '@/components/review-banner';
 import { SafeAreaView } from '@/components/safe-area-view';
 import { speakMinor } from '@/domain/money';
 import {
-  currentPeriod,
   formatPeriodLong,
   formatPeriodMonth,
   parsePeriod,
@@ -27,6 +26,7 @@ import {
   useBudgetSummary,
   useCarryOverNotice,
 } from '@/features/budget/hooks';
+import { useCurrentPeriod } from '@/features/clock/hooks';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
@@ -43,9 +43,11 @@ export default function HomeScreen() {
      so it survives the history growing underneath it. */
   const [monthsBack, setMonthsBack] = useState(0);
 
+  const thisPeriod = useCurrentPeriod();
+
   const periods = history.data ?? [];
   const index = Math.max(0, periods.length - 1 - monthsBack);
-  const periodKey = periods[index]?.period ?? currentPeriod();
+  const periodKey = periods[index]?.period ?? thisPeriod;
 
   const summary = useBudgetSummary(periodKey);
   const recent = useExpenseFeed({ period: periodKey }, RECENT_COUNT);
@@ -63,8 +65,8 @@ export default function HomeScreen() {
 
   if (history.data === undefined) return null;
 
-  const isCurrent = periodKey === currentPeriod();
-  const isThisYear = parsePeriod(periodKey).year === parsePeriod(currentPeriod()).year;
+  const isCurrent = periodKey === thisPeriod;
+  const isThisYear = parsePeriod(periodKey).year === parsePeriod(thisPeriod).year;
   const month = isThisYear ? formatPeriodMonth(periodKey) : formatPeriodLong(periodKey);
   const changedPeriods = notice.data?.periods ?? [];
 
@@ -150,7 +152,12 @@ export default function HomeScreen() {
               ? 'Nothing this month. Add an expense, or bring your history across from a spreadsheet in Settings.'
               : `Nothing in ${month}.`
           }
-          onSeeAll={() => (isCurrent ? navigate('/transactions') : openForMonth('/transactions'))}
+          onSeeAll={() =>
+            isCurrent
+              ? /* Every month, clearing whatever Activity was last filtered to. */
+                navigate({ pathname: '/transactions', params: { at: String(Date.now()) } })
+              : openForMonth('/transactions')
+          }
           onPressExpense={(id) => navigate(`/expense/${id}`)}
         />
       </ScrollView>

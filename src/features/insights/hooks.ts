@@ -40,6 +40,7 @@ import {
   type MonthSpend,
   type SpendCurve,
 } from '@/features/budget/hooks';
+import { useToday } from '@/features/clock/hooks';
 
 const INSIGHT_TABLES: readonly TableName[] = [
   'expenses',
@@ -88,7 +89,8 @@ export type InsightsTop = {
 };
 
 export function useInsightsTop(period: PeriodKey) {
-  return useDbQuery<InsightsTop>(`insights-top:${period}`, INSIGHT_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<InsightsTop>(`insights-top:${period}:${today}`, INSIGHT_TABLES, (database) => {
     const now = Date.now();
     const isCurrent = period === currentPeriod(now);
     const previous = previousPeriod(period);
@@ -176,8 +178,9 @@ export type InsightsMore = {
  * years, and nothing above the fold needs it.
  */
 export function useInsightsMore(period: PeriodKey, enabled = true) {
+  const today = useToday();
   return useDbQuery<InsightsMore | null>(
-    `insights-more:${period}:${enabled}`,
+    `insights-more:${period}:${enabled}:${today}`,
     [...INSIGHT_TABLES, 'accounts'],
     (database) => {
       if (!enabled) return null;

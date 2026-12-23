@@ -16,6 +16,7 @@ import {
   recordCandidateAsCardPayment,
   type CardPaymentDecision,
   listPendingCandidates,
+  listTypedMatches,
   resolveCandidate,
   resolveCandidates,
   restoreCandidates,
@@ -30,10 +31,8 @@ import { forgetLabels, listLabelCounts } from '@/db/repositories/detector-labels
 import { getFlag, getSetting, setFlag, setSetting } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
 import { listActiveRules } from '@/db/repositories/rules';
-import { listLinkableExpenses } from '@/db/repositories/expenses';
 import { getActiveCurrency, sumMinor, ZERO_MINOR, type Minor } from '@/domain/money';
 import {
-  looksLikeManual,
   readyToAdd,
   sectionOf,
   splitForAdd,
@@ -98,20 +97,8 @@ function withModel<T extends CandidateSummary>(candidate: T, context: ModelConte
 }
 
 /** The same match the review screen offers to link. */
-function sameAsTyped(candidate: CandidateSummary, database: Db): InboxCandidate['sameAs'] {
-  if (candidate.direction !== 'debit' || candidate.amountMinor === null) return null;
-  const facts = {
-    amountMinor: candidate.amountMinor,
-    occurredAt: candidate.occurredAt,
-    accountId: candidate.account?.id ?? null,
-  };
-  const match = listLinkableExpenses(candidate.amountMinor, candidate.occurredAt, database).find(
-    (expense) => looksLikeManual(facts, expense),
-  );
-  if (match === undefined) return null;
-  const { id, item, amountMinor, occurredAt } = match;
-  return { id, item, amountMinor, occurredAt };
-}
+const sameAsTyped = (candidate: CandidateSummary, database: Db): InboxCandidate['sameAs'] =>
+  listTypedMatches({ ...candidate, accountId: candidate.account?.id ?? null }, database)[0] ?? null;
 
 const readInbox = (database: Db): Inbox => {
   const sections: Record<InboxSection, InboxCandidate[]> = {

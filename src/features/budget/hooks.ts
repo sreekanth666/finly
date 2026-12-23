@@ -33,6 +33,7 @@ import {
   cumulativeDailySpend,
   type DayComparison,
 } from '@/domain/spend-curve';
+import { useToday } from '@/features/clock/hooks';
 
 /* The history is derived from expenses and settlements, not from the snapshot,
    so those two tables are what invalidate it — along with budgets and settings,
@@ -40,7 +41,8 @@ import {
 const BUDGET_TABLES: readonly TableName[] = ['expenses', 'settlements', 'budgets', 'settings'];
 
 export function useBudgetHistory() {
-  return useDbQuery<PeriodResult[]>('budget-history', BUDGET_TABLES, (database) =>
+  const today = useToday();
+  return useDbQuery<PeriodResult[]>(`budget-history:${today}`, BUDGET_TABLES, (database) =>
     buildBudgetHistory(database),
   );
 }
@@ -77,11 +79,11 @@ const SPEND_CURVE_TABLES: readonly TableName[] = ['expenses', 'settlements'];
  *
  * @param now the clock, for tests. Left to default inside the read rather than
  *            in the signature: a default of `Date.now()` is an impure call during
- *            render. The cost is that a screen left open across midnight keeps
- *            yesterday's "today" until the next write or month change.
+ *            render. The day in the key is what re-reads it after midnight.
  */
 export function useSpendCurve(period: PeriodKey, now?: number) {
-  return useDbQuery<SpendCurve>(`spend-curve:${period}`, SPEND_CURVE_TABLES, (database) =>
+  const today = useToday();
+  return useDbQuery<SpendCurve>(`spend-curve:${period}:${today}`, SPEND_CURVE_TABLES, (database) =>
     readSpendCurve(period, now ?? Date.now(), database),
   );
 }
@@ -154,7 +156,8 @@ export const recentMonthsOf = (
     .map((month) => ({ period: month.period, spentMinor: month.spent }));
 
 export function useBudgetSummary(period: PeriodKey) {
-  return useDbQuery<BudgetSummary>(`budget-summary:${period}`, BUDGET_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<BudgetSummary>(`budget-summary:${period}:${today}`, BUDGET_TABLES, (database) => {
     const now = Date.now();
     const history = buildBudgetHistory(database);
     let month = history.find((result) => result.period === period);

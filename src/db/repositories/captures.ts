@@ -14,7 +14,7 @@
 
 import { and, asc, between, count, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 
-import { asMinor, type Minor } from '@/domain/money';
+import { asMinor, getActiveCurrency, type Minor } from '@/domain/money';
 import type { Assessment } from '@/domain/txn-detect/model/assess';
 import {
   bodyKeyOf,
@@ -44,7 +44,7 @@ import {
   type DetectedTransactionRow,
 } from '../schema';
 import { writeTransaction } from '../transaction';
-import { rememberAccountTail } from './accounts';
+import { forgetAccountTail, rememberAccountTail, type RememberedTail } from './accounts';
 import { addCardPayment, findMatchingPayment } from './card-payments';
 import {
   attachSourceText,
@@ -53,7 +53,7 @@ import {
   softDeleteExpense,
   type ExpenseInput,
 } from './expenses';
-import { createRule, recordRuleApplied } from './rules';
+import { createRule, recordRuleApplied, softDeleteRule } from './rules';
 import { bumpLabel } from './detector-labels';
 import { addSettlement } from './settlements';
 
@@ -468,6 +468,31 @@ const parseStringList = (json: string): string[] => {
   }
 };
 
+/**
+ * Expenses already typed in that a pending debit may be. Expenses are all in the
+ * app's currency, so an alert in another one has nothing to be compared with:
+ * USD 20 is not the ₹20 tea.
+ */
+export function listTypedMatches(
+  candidate: Pick<CandidateSummary, 'direction' | 'amountMinor' | 'currency' | 'occurredAt'> & {
+    accountId: string | null;
+  },
+  database: DbLike = db,
+): CandidateDetail['linkable'] {
+  const { direction, amountMinor, currency, occurredAt, accountId } = candidate;
+  if (direction !== 'debit' || amountMinor === null) return [];
+  if (currency !== null && currency !== getActiveCurrency().code) return [];
+
+  return listLinkableExpenses(amountMinor, occurredAt, database)
+    .filter((expense) => looksLikeManual({ amountMinor, occurredAt, accountId }, expense))
+    .map((expense) => ({
+      id: expense.id,
+      item: expense.item,
+      amountMinor: expense.amountMinor,
+      occurredAt: expense.occurredAt,
+    }));
+}
+
 export function getCandidateDetail(id: string, database: DbLike = db): CandidateDetail | null {
   const row = summaryQuery(database)
     .where(and(alive, eq(detectedTransactions.id, id)))
@@ -496,19 +521,8 @@ export function getCandidateDetail(id: string, database: DbLike = db): Candidate
   const candidate = row.candidate;
 
   const linkable =
-    candidate.direction === 'debit' && candidate.amountMinor !== null && candidate.status === 'pending'
-      ? listLinkableExpenses(candidate.amountMinor, candidate.occurredAt, database)
-          .filter((expense) =>
-            looksLikeManual(
-              {
-                amountMinor: candidate.amountMinor,
-                occurredAt: candidate.occurredAt,
-                accountId: candidate.suggestedAccountId,
-              },
-              expense,
-            ),
-          )
-          .map(({ id: expenseId, item, amountMinor, occurredAt }) => ({ id: expenseId, item, amountMinor, occurredAt }))
+    candidate.status === 'pending'
+      ? listTypedMatches({ ...candidate, accountId: candidate.suggestedAccountId }, database)
       : [];
 
   let reversalOf: CandidateDetail['reversalOf'] = null;
@@ -612,6 +626,13 @@ export type ConfirmInput = {
   appliedRuleId: string | null;
 };
 
+/**
+ * What a confirm taught beyond the expense itself, so its undo can take that
+ * back too. In memory because the undo is only offered straight after the
+ * confirm, on the screen that made it.
+ */
+const taughtBy = new Map<string, { tail: RememberedTail | null; ruleId: string | null }>();
+
 /** Turns a candidate into an expense. Returns the new expense's id. */
 export function confirmCandidate(id: string, input: ConfirmInput, database: DbLike = db): string {
   return writeTransaction((tx) => {
@@ -630,15 +651,17 @@ export function confirmCandidate(id: string, input: ConfirmInput, database: DbLi
       .run();
     bumpLabel(row.modelKey, 'confirmed', 1, tx);
 
-    if (input.rememberAccount && input.expense.accountId != null && row.instrumentTail !== null) {
-      rememberAccountTail(input.expense.accountId, row.instrumentTail, row.issuer, tx);
-    }
+    const tail =
+      input.rememberAccount && input.expense.accountId != null && row.instrumentTail !== null
+        ? rememberAccountTail(input.expense.accountId, row.instrumentTail, row.issuer, tx)
+        : null;
 
     /* Only for a real payee: a rule on "UPI payment" would claim every alert
        that named nobody. */
     const label = row.counterparty === null ? null : labelOf(row.counterparty);
+    let ruleId: string | null = null;
     if (input.rememberCategoryId !== null && label !== null) {
-      createRule(
+      ruleId = createRule(
         {
           name: label,
           priority: 0,
@@ -650,6 +673,8 @@ export function confirmCandidate(id: string, input: ConfirmInput, database: DbLi
         tx,
       );
     }
+
+    taughtBy.set(id, { tail, ruleId });
 
     if (input.appliedRuleId !== null) recordRuleApplied(input.appliedRuleId, tx);
 
@@ -782,12 +807,18 @@ export function resolveCandidate(
 
 /**
  * The undo behind a one-tap confirm: the expense it created goes (softly, like
- * any deleted expense) and the candidate goes back to waiting.
+ * any deleted expense), so does the card number or rule remembered with it, and
+ * the candidate goes back to waiting.
  */
 export function undoConfirm(id: string, database: DbLike = db): void {
   writeTransaction((tx) => {
     const row = requireCandidate(id, tx, ['confirmed']);
     if (row.expenseId !== null) softDeleteExpense(row.expenseId, tx);
+
+    const taught = taughtBy.get(id);
+    if (taught?.tail != null) forgetAccountTail(taught.tail, tx);
+    if (taught?.ruleId != null) softDeleteRule(taught.ruleId, tx);
+
     tx.update(detectedTransactions)
       .set({ status: 'pending', expenseId: null, resolvedAt: null, updatedAt: Date.now() })
       .where(eq(detectedTransactions.id, id))

@@ -27,6 +27,7 @@ import {
 } from '@/db/repositories/expenses';
 import { listSettlements, type SettlementListItem } from '@/db/repositories/settlements';
 import { useAction } from '@/db/use-action';
+import { useToday } from '@/features/clock/hooks';
 
 /* A feed row shows its category and account, and its amount depends on
    settlements, so all four tables invalidate it. */
@@ -53,8 +54,10 @@ export type ExpenseFeed = {
 };
 
 export function useExpenseFeed(filter: ExpenseFilter, limit: number) {
+  /* The day headings are worded from today. */
+  const today = useToday();
   return useDbQuery<ExpenseFeed>(
-    `feed:${filterKey(filter)}:${limit}`,
+    `feed:${filterKey(filter)}:${limit}:${today}`,
     FEED_TABLES,
     (database) => {
       const rows = listExpensePage(filter, { limit, offset: 0 }, database);

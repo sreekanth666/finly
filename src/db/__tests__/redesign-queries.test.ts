@@ -16,8 +16,9 @@ import { useInsightsMore, useInsightsTop } from '@/features/insights/hooks';
 import { rupees } from '@/domain/money';
 
 import { createAccount, getAccount, updateAccount } from '../repositories/accounts';
-import { captureStats } from '../repositories/captures';
+import { captureStats, confirmCandidate, getCandidateDetail, undoConfirm } from '../repositories/captures';
 import { sumExpenses, updateExpenseFields } from '../repositories/expenses';
+import { listRules } from '../repositories/rules';
 import { getSetting, setSetting } from '../repositories/settings';
 import { drizzleOver } from './drizzle-support';
 import { insertExpense, insertSettlement, openMigratedDatabase, seedCatalogue } from './support';
@@ -36,6 +37,7 @@ jest.mock('@/db/live', () => ({
   }),
   withSuppressedInvalidation: async (task: () => unknown) => task(),
 }));
+jest.mock('@/features/clock/hooks', () => ({ useToday: () => '2026-12-23' }));
 jest.mock('@/db/use-action', () => ({ useAction: (run: unknown) => ({ run }) }));
 jest.mock('@/features/capture/ingest', () => ({}));
 jest.mock('@/features/capture/presentation', () => ({}));
@@ -276,6 +278,18 @@ describe('backup status', () => {
     setSetting('last_export_at', String(at(12, 10)), database);
     expect(useBackupStatus().data).toMatchObject({ state: 'fresh', unsaved: { expenses: 1 } });
   });
+
+  it('dates a restored phone from the file, which cannot know its own export', async () => {
+    const backup = buildBackup(database);
+    expect(backup.data.settings.some((row) => row.key === 'last_export_at')).toBe(false);
+    await restoreBackup(backup, database);
+    expect(useBackupStatus().data?.lastExportAt).toBe(NOW);
+
+    /* Nor may the export before it, which the file does hold, win. */
+    setSetting('last_export_at', String(at(6, 1)), database);
+    await restoreBackup(buildBackup(database), database);
+    expect(useBackupStatus().data?.lastExportAt).toBe(NOW);
+  });
 });
 
 describe('the inbox', () => {
@@ -308,5 +322,65 @@ describe('the inbox', () => {
       readyTotalMinor: rupees(2900),
     });
     expect(captureStats(database).lastAlertAt).toBe(NOW);
+  });
+
+  it('does not take a foreign amount for the same number typed in', () => {
+    candidate('a', 20);
+    spend(12, 21, 20, { item: 'Tea', accountId: null });
+    expect(getCandidateDetail('a', database)?.linkable).toHaveLength(1);
+
+    sqlite.exec(`update detected_transactions set currency = 'USD' where id = 'a'`);
+    expect(getCandidateDetail('a', database)?.linkable).toEqual([]);
+    expect([...useInbox().data!.review, ...useInbox().data!.maybe].map((row) => row.sameAs)).toEqual([null]);
+  });
+
+  describe('undoing an add', () => {
+    const confirm = (accountId: string) =>
+      confirmCandidate(
+        'a',
+        {
+          expense: {
+            item: 'Swiggy',
+            amountMinor: rupees(20),
+            occurredAt: at(12, 21),
+            categoryId: null,
+            accountId,
+            countsToBudget: true,
+            note: null,
+          },
+          rememberAccount: true,
+          rememberCategoryId: 'c-food',
+          appliedRuleId: null,
+        },
+        database,
+      );
+
+    beforeEach(() => {
+      candidate('a', 20);
+      sqlite.exec(
+        `update detected_transactions
+         set instrument_type = 'card', instrument_tail = '4321', issuer = 'HDFC Bank', counterparty = 'Swiggy'
+         where id = 'a'`,
+      );
+    });
+
+    it('takes back the card number and the rule remembered with it', () => {
+      const id = createAccount({ name: 'New', type: 'bank', colorToken: 'accent' }, database);
+      confirm(id);
+      expect(getAccount(id, database)).toMatchObject({ last4: '4321', issuer: 'HDFC Bank' });
+      expect(listRules(database)).toHaveLength(1);
+
+      undoConfirm('a', database);
+      expect(getAccount(id, database)).toMatchObject({ last4: null, issuer: null });
+      expect(listRules(database)).toEqual([]);
+      expect(getCandidateDetail('a', database)?.status).toBe('pending');
+    });
+
+    it('leaves what the account already said', () => {
+      const id = createAccount({ name: 'New', type: 'bank', last4: '9999', colorToken: 'accent' }, database);
+      confirm(id);
+      undoConfirm('a', database);
+      expect(getAccount(id, database)).toMatchObject({ last4: '9999', issuer: null });
+    });
   });
 });

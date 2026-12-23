@@ -39,7 +39,6 @@ export const offerExpenseUndo = (deleted: Offer): void => set(deleted);
 /** Drawn once, over every screen. */
 export function DeletedExpenseToast() {
   const current = useSyncExternalStore(subscribe, () => offer);
-  const restore = useAction(restoreExpense);
   const insets = useSafeAreaInsets();
   const isOnTabs = useSegments()[0] === '(tabs)';
 
@@ -50,16 +49,24 @@ export function DeletedExpenseToast() {
       pointerEvents="box-none"
       className="absolute inset-x-0"
       style={{ bottom: isOnTabs ? tabBarHeight(insets.bottom) : insets.bottom }}>
-      <UndoToast
-        message={
-          restore.errorMessage === null ? `Deleted “${current.item}”` : restore.errorMessage
-        }
-        onUndo={async () => {
-          const outcome = await restore.run(current.id);
-          if (outcome.ok) clear();
-        }}
-        onExpire={clear}
-      />
+      {/* Keyed, so each delete has its own time to undo and its own failure. */}
+      <OfferToast key={current.id} offer={current} />
     </View>
+  );
+}
+
+function OfferToast({ offer: { id, item } }: { offer: Offer }) {
+  const restore = useAction(restoreExpense);
+
+  return (
+    <UndoToast
+      message={restore.errorMessage ?? `Deleted “${item}”`}
+      onUndo={async () => {
+        const outcome = await restore.run(id);
+        /* A later delete may have replaced this offer while it ran. */
+        if (outcome.ok && offer?.id === id) clear();
+      }}
+      onExpire={clear}
+    />
   );
 }

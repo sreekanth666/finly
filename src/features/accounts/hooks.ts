@@ -27,6 +27,7 @@ import { cardBalance } from '@/domain/card-balance';
 import { cardSchedule, compareCardSchedules, type CardSchedule } from '@/domain/card-schedule';
 import { asMinor, ZERO_MINOR, type Minor } from '@/domain/money';
 import { cycleWindow, type UtilisationBand } from '@/domain/utilisation';
+import { useToday } from '@/features/clock/hooks';
 
 const CARD_TABLES: readonly TableName[] = ['accounts', 'expenses', 'settlements', 'card_payments'];
 
@@ -98,7 +99,8 @@ function standingOf(card: AccountRow, now: number, database: Db): CardStanding {
 
 /** One row per credit card: what it owes, or what it has carried this cycle. */
 export function useCardStandings() {
-  return useDbQuery<CardStanding[]>('card-standings', CARD_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<CardStanding[]>(`card-standings:${today}`, CARD_TABLES, (database) => {
     const now = Date.now();
     return listCreditCards(database).map((card) => standingOf(card, now, database));
   });
@@ -121,7 +123,8 @@ const CYCLE_LIMIT = 500;
  * list, a card with no limit is still shown: it can owe and be paid.
  */
 export function useCard(id: string) {
-  return useDbQuery<CardView>(`card:${id}`, CARD_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<CardView>(`card:${id}:${today}`, CARD_TABLES, (database) => {
     const account = getAccount(id, database);
     if (account === null || account.deletedAt !== null || account.type !== 'credit_card') return null;
 
@@ -151,7 +154,8 @@ export type AccountsOverview = {
 
 /** The Accounts tab. Archived accounts are left out. */
 export function useAccountsOverview() {
-  return useDbQuery<AccountsOverview>('accounts-overview', CARD_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<AccountsOverview>(`accounts-overview:${today}`, CARD_TABLES, (database) => {
     const now = Date.now();
     const rows = listAccounts({}, database);
 

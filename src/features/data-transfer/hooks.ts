@@ -6,6 +6,7 @@ import { useDbQuery, type TableName } from '@/db/live';
 import { backupCounts, type BackupCounts } from '@/db/repositories/backup-status';
 import { getSetting } from '@/db/repositories/settings';
 import { backupState, type BackupState } from '@/domain/export-status';
+import { useToday } from '@/features/clock/hooks';
 
 const BACKUP_TABLES: readonly TableName[] = [
   'settings',
@@ -21,7 +22,8 @@ export type BackupStatus = BackupCounts & {
 };
 
 export function useBackupStatus() {
-  return useDbQuery<BackupStatus>('backup:status', BACKUP_TABLES, (database) => {
+  const today = useToday();
+  return useDbQuery<BackupStatus>(`backup:status:${today}`, BACKUP_TABLES, (database) => {
     const value = Number(getSetting('last_export_at', database) ?? NaN);
     const lastExportAt = Number.isFinite(value) && value > 0 ? value : null;
     return {
