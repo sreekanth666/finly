@@ -816,6 +816,7 @@ export function undoConfirm(id: string, database: DbLike = db): void {
     if (row.expenseId !== null) softDeleteExpense(row.expenseId, tx);
 
     const taught = taughtBy.get(id);
+    taughtBy.delete(id);
     if (taught?.tail != null) forgetAccountTail(taught.tail, tx);
     if (taught?.ruleId != null) softDeleteRule(taught.ruleId, tx);
 
