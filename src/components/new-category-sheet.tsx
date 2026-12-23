@@ -1,14 +1,14 @@
-import { BottomSheetScrollView } from '@gorhom/bottom-sheet';
-import { BottomSheet, Input, Typography, useBottomSheetAwareHandlers } from 'heroui-native';
+import { Typography, useBottomSheetAwareHandlers } from 'heroui-native';
 import { Plus } from '@/components/icons';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Button } from './button';
 import { Icon } from './icon';
 import { IconPicker, type IconPickerProps } from './icon-picker';
 import { FALLBACK_ICON_NAME, iconFor } from './icon-registry';
-import { VERTICAL_ONLY_PAN } from './sheet-pan';
+import { Sheet } from './sheet';
+import { TextField } from './text-field';
 
 import { iconLabel, suggestIcon, type CategoryIconName } from '@/domain/category-icons';
 import { useCreateCategory } from '@/features/catalog/hooks';
@@ -18,43 +18,14 @@ export type NewCategorySheetProps = {
   onOpenChange: (isOpen: boolean) => void;
   /** The category to select — new, or the existing one the name already named. */
   onCreated: (id: string) => void;
+  /** What was already typed while looking for it. */
+  initialName?: string;
 };
-
-/**
- * Name field, split out because `useBottomSheetAwareHandlers` only works from
- * inside `BottomSheet.Content` — the same reason AddSettlementSheet splits its
- * fields.
- */
-function NameField({
-  value,
-  onChangeText,
-  onSubmit,
-}: {
-  value: string;
-  onChangeText: (next: string) => void;
-  onSubmit: () => void;
-}) {
-  const { onFocus, onBlur } = useBottomSheetAwareHandlers();
-
-  return (
-    <Input
-      placeholder="Pets, Travel, Gifts…"
-      value={value}
-      onChangeText={onChangeText}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      autoCapitalize="words"
-      returnKeyType="done"
-      onSubmitEditing={onSubmit}
-      accessibilityLabel="New category name"
-    />
-  );
-}
 
 /** Spelled out per state so the CSS compiler sees both. */
 const ICON_BUTTON = {
-  closed: 'size-11 items-center justify-center rounded-xl bg-surface-secondary active:opacity-60',
-  open: 'size-11 items-center justify-center rounded-xl border border-accent bg-surface-secondary active:opacity-60',
+  closed: 'size-[52px] items-center justify-center rounded-[18px] bg-surface-secondary active:opacity-60',
+  open: 'size-[52px] items-center justify-center rounded-[18px] bg-accent active:opacity-60',
 } as const;
 
 /** The icon grid, split out for the same reason: its search field is a sheet input. */
@@ -62,6 +33,94 @@ function SheetIconPicker(props: Omit<IconPickerProps, 'onSearchFocus' | 'onSearc
   const { onFocus, onBlur } = useBottomSheetAwareHandlers();
 
   return <IconPicker {...props} onSearchFocus={onFocus} onSearchBlur={onBlur} />;
+}
+
+type FieldsProps = Pick<NewCategorySheetProps, 'onOpenChange' | 'onCreated' | 'initialName'> & {
+  isPickerOpen: boolean;
+  onPickerOpenChange: (isOpen: boolean) => void;
+};
+
+/* Mounted by the sheet on open and dropped after it closes, so the name, the
+   picked icon and any error start fresh each time. */
+function Fields({
+  onOpenChange,
+  onCreated,
+  initialName = '',
+  isPickerOpen,
+  onPickerOpenChange,
+}: FieldsProps) {
+  const create = useCreateCategory();
+  const [name, setName] = useState(initialName);
+  /* Null until the user taps an icon: until then the name suggests one, and
+     keeps suggesting as it is typed. */
+  const [pickedIcon, setPickedIcon] = useState<CategoryIconName | null>(null);
+
+  const suggestedIcon = suggestIcon(name);
+  const icon = pickedIcon ?? suggestedIcon ?? FALLBACK_ICON_NAME;
+
+  const canAdd = name.trim().length > 0 && !create.isPending;
+
+  const submit = async () => {
+    if (!canAdd) return;
+    const outcome = await create.run(name.trim(), icon);
+    if (!outcome.ok) return;
+
+    onCreated(outcome.value.id);
+    onOpenChange(false);
+  };
+
+  return (
+    <>
+      <View className="flex-row items-center gap-2">
+        {/* Shows what will be saved, and opens the grid to change it. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Icon: ${iconLabel(icon)}. Change`}
+          accessibilityState={{ expanded: isPickerOpen }}
+          onPress={() => onPickerOpenChange(!isPickerOpen)}
+          className={isPickerOpen ? ICON_BUTTON.open : ICON_BUTTON.closed}>
+          <Icon
+            icon={iconFor(icon)}
+            color={isPickerOpen ? 'accent-foreground' : 'soft-foreground'}
+            size={22}
+          />
+        </Pressable>
+        <TextField
+          containerClassName="flex-1"
+          placeholder="Pets, Travel, Gifts…"
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={() => void submit()}
+          accessibilityLabel="New category name"
+        />
+      </View>
+
+      {isPickerOpen && (
+        <SheetIconPicker
+          value={icon}
+          onChange={(next) => {
+            setPickedIcon(next);
+            onPickerOpenChange(false);
+          }}
+        />
+      )}
+
+      {create.errorMessage !== null && (
+        <Typography accessibilityRole="alert" className="type-caption text-danger">
+          {create.errorMessage}
+        </Typography>
+      )}
+
+      <Button
+        label={create.isPending ? 'Adding…' : 'Add category'}
+        icon={Plus}
+        isDisabled={!canAdd}
+        onPress={() => void submit()}
+      />
+    </>
+  );
 }
 
 /**
@@ -76,109 +135,35 @@ function SheetIconPicker(props: Omit<IconPickerProps, 'onSearchFocus' | 'onSearc
  * Same two choices as Settings, name and icon, through the same hook — so a
  * name that already exists selects that category rather than duplicating it.
  */
-export function NewCategorySheet({ isOpen, onOpenChange, onCreated }: NewCategorySheetProps) {
-  const create = useCreateCategory();
-  const [name, setName] = useState('');
-  /* Null until the user taps an icon: until then the name suggests one, and
-     keeps suggesting as it is typed. */
-  const [pickedIcon, setPickedIcon] = useState<CategoryIconName | null>(null);
-  /* The grid stays out of the way until the icon beside the name is tapped. */
+export function NewCategorySheet({
+  isOpen,
+  onOpenChange,
+  onCreated,
+  initialName,
+}: NewCategorySheetProps) {
+  /* The grid stays out of the way until the icon beside the name is tapped.
+     Held here because it sets the sheet's height. */
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
-  const suggestedIcon = suggestIcon(name);
-  const icon = pickedIcon ?? suggestedIcon ?? FALLBACK_ICON_NAME;
-
-  const snapPoints = useMemo(() => [isPickerOpen ? '78%' : '45%'], [isPickerOpen]);
-
-  const canAdd = name.trim().length > 0 && !create.isPending;
-
-  const close = (open: boolean) => {
+  const change = (open: boolean) => {
     onOpenChange(open);
-    if (!open) {
-      setName('');
-      setPickedIcon(null);
-      setIsPickerOpen(false);
-      create.reset();
-    }
-  };
-
-  const submit = async () => {
-    if (!canAdd) return;
-    const outcome = await create.run(name.trim(), icon);
-    if (!outcome.ok) return;
-
-    onCreated(outcome.value.id);
-    close(false);
+    if (!open) setIsPickerOpen(false);
   };
 
   return (
-    <BottomSheet isOpen={isOpen} onOpenChange={close}>
-      <BottomSheet.Portal>
-        <BottomSheet.Overlay />
-        {/* Pinned rather than dynamic, as every sheet here is: a dynamically
-            sized sheet mounts part-way up before it has measured. Short until
-            the icon grid is opened, then tall enough for it; `interactive`
-            lifts it clear of the keyboard rather than growing it to fill the
-            screen. */}
-        <BottomSheet.Content
-          snapPoints={snapPoints}
-          enableOverDrag={false}
-          {...VERTICAL_ONLY_PAN}
-          enableDynamicSizing={false}
-          contentContainerClassName="h-full"
-          keyboardBehavior="interactive">
-          <BottomSheetScrollView keyboardShouldPersistTaps="handled">
-            <View className="gap-5 pb-8">
-              <View className="gap-1">
-                <BottomSheet.Title>New category</BottomSheet.Title>
-                <BottomSheet.Description>
-                  It’s selected for you once it’s added. Rename, reorder or archive it later in
-                  Settings.
-                </BottomSheet.Description>
-              </View>
-
-              <View className="flex-row items-center gap-2">
-                {/* Shows what will be saved, and opens the grid to change it. */}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Icon: ${iconLabel(icon)}. Change`}
-                  accessibilityState={{ expanded: isPickerOpen }}
-                  hitSlop={10}
-                  onPress={() => setIsPickerOpen((open) => !open)}
-                  className={isPickerOpen ? ICON_BUTTON.open : ICON_BUTTON.closed}>
-                  <Icon icon={iconFor(icon)} color="muted" size={18} />
-                </Pressable>
-                <View className="flex-1">
-                  <NameField value={name} onChangeText={setName} onSubmit={() => void submit()} />
-                </View>
-              </View>
-
-              {isPickerOpen && (
-                <SheetIconPicker
-                  value={icon}
-                  onChange={(next) => {
-                    setPickedIcon(next);
-                    setIsPickerOpen(false);
-                  }}
-                />
-              )}
-
-              {create.errorMessage !== null && (
-                <Typography type="body-xs" className="text-danger">
-                  {create.errorMessage}
-                </Typography>
-              )}
-
-              <Button
-                label={create.isPending ? 'Adding…' : 'Add category'}
-                icon={Plus}
-                isDisabled={!canAdd}
-                onPress={() => void submit()}
-              />
-            </View>
-          </BottomSheetScrollView>
-        </BottomSheet.Content>
-      </BottomSheet.Portal>
-    </BottomSheet>
+    <Sheet
+      isOpen={isOpen}
+      onOpenChange={change}
+      title="New category"
+      subtitle="It’s selected for you once it’s added. Rename, reorder or archive it later in Settings."
+      size={isPickerOpen ? '80%' : '50%'}>
+      <Fields
+        onOpenChange={change}
+        onCreated={onCreated}
+        initialName={initialName}
+        isPickerOpen={isPickerOpen}
+        onPickerOpenChange={setIsPickerOpen}
+      />
+    </Sheet>
   );
 }

@@ -7,7 +7,8 @@ import { Icon } from './icon';
 import { useAppColor, type AppColor } from '@/theme';
 
 export type ButtonTone = 'primary' | 'secondary' | 'text' | 'danger' | 'amber' | 'highlight';
-export type ButtonSize = 'sm' | 'md';
+/** `lg` matches a secondary button to the main one it stands beside. */
+export type ButtonSize = 'sm' | 'md' | 'lg';
 
 type Tone = {
   /** Empty for the tones that are only words. */
@@ -124,7 +125,9 @@ export function Button({
         ? isBare
           ? COMPACT.bare
           : COMPACT.filled
-        : style.shape;
+        : size === 'lg'
+          ? 'min-h-14 rounded-[28px] px-5 py-2'
+          : style.shape;
   const type = size === 'sm' ? 'type-button' : style.type;
 
   const glyph = icon && !isBusy && <Icon icon={icon} color={color} size={20} strokeWidth={2.4} />;

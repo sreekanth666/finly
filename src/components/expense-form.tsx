@@ -1,24 +1,31 @@
-import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { useNavigation } from 'expo-router';
-import { Input, Switch, Typography } from 'heroui-native';
+import { Typography } from 'heroui-native';
 import { Sparkles, X } from '@/components/icons';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, View, type TextInput } from 'react-native';
+import { Keyboard, TextInput, View } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 
+import { AccountSheet } from './account-sheet';
 import { AmountInput } from './amount-input';
 import { Button } from './button';
-import { FilterChipBar } from './filter-chip-bar';
+import { CategorySheet } from './category-sheet';
+import { Chip, ChipWrap } from './chip';
+import { DateSheet } from './date-sheet';
 import { FormScreen } from './form-screen';
 import { Icon } from './icon';
 import { NewCategorySheet } from './new-category-sheet';
-import { SectionHeader } from './section-header';
+import { Segmented } from './segmented';
+import { PickerRow } from './settings-row';
+import { FIELD } from './shapes';
+import { TextField } from './text-field';
+import { ToggleRow } from './toggle';
 
 import type { AccountRow, CategoryRow } from '@/db/schema';
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor, formatMinor, minorToEntry, type Minor } from '@/domain/money';
-import { formatDayLabel, startOfLocalDay } from '@/domain/period';
+import { formatDayShort, startOfLocalDay } from '@/domain/period';
 import { matchRule, type Rule } from '@/domain/rules';
-import { useAppColor } from '@/theme';
+import { ACCOUNT_TYPE_LABELS } from '@/features/accounts/presentation';
 
 /**
  * What the form hands back. `occurredAt` is a real instant now — the design pass
@@ -78,10 +85,15 @@ export type ExpenseFormProps = {
    * carried more than one (D17). Omitted, the form is exactly as it was.
    */
   amountOptions?: readonly Minor[];
-  /** Above the fields: why the form was prefilled, and from what. */
+  /** Above the amount: why the form was prefilled, and from what. */
   notice?: ReactNode;
-  /** Below the fields, for a caller's own controls. */
-  extra?: ReactNode;
+  /**
+   * Below the fields, for a caller's own controls. A function is handed the
+   * category the form would save right now, for a control that names it.
+   */
+  extra?: ReactNode | ((values: { categoryId: string | null }) => ReactNode);
+  /** A back chevron instead of the X, for a screen opened from a list. */
+  isBack?: boolean;
 };
 
 type DayChoice = 'today' | 'yesterday' | 'other';
@@ -94,11 +106,8 @@ type TransitionEvents = {
   ) => () => void;
 };
 
-const DAY_OPTIONS = [
-  { id: 'today' as const, label: 'Today' },
-  { id: 'yesterday' as const, label: 'Yesterday' },
-  { id: 'other' as const, label: 'Pick a date…' },
-];
+/** How many categories sit on the form itself; the rest are behind "All N". */
+const TOP_CATEGORIES = 5;
 
 const MS_PER_DAY = 86_400_000;
 
@@ -113,9 +122,9 @@ function dayChoiceOf(occurredAt: number, now: number): DayChoice {
 /** Marks a field whose value a rule decided, so nothing is filled in silently. */
 function RuleBadge() {
   return (
-    <View className="flex-row items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5">
-      <Icon icon={Sparkles} color="success" size={10} />
-      <Typography type="body-xs" className="text-success">
+    <View className="flex-row items-center gap-1 self-end rounded-full bg-surface-secondary px-2.5 py-0.5">
+      <Icon icon={Sparkles} color="link" size={12} />
+      <Typography className="type-caption text-soft-foreground">
         From rule
       </Typography>
     </View>
@@ -145,6 +154,7 @@ export function ExpenseForm({
   amountOptions = [],
   notice,
   extra,
+  isBack = false,
 }: ExpenseFormProps) {
   /* Frozen when the form opens rather than read each render: the date chips
      compare against it, and a form left open across midnight would otherwise
@@ -161,15 +171,11 @@ export function ExpenseForm({
     ...initial,
   };
 
-  const accentColor = useAppColor('accent');
-
   const [entry, setEntry] = useState(seed.entry);
   const [item, setItem] = useState(seed.item);
   const [note, setNote] = useState(seed.note);
-  const [isNoteOpen, setIsNoteOpen] = useState(seed.note.length > 0);
   const [occurredAt, setOccurredAt] = useState(seed.occurredAt);
-  const [dayChoice, setDayChoice] = useState<DayChoice>(dayChoiceOf(seed.occurredAt, now));
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [openSheet, setOpenSheet] = useState<'category' | 'account' | 'date' | null>(null);
 
   /* Chosen values, and whether the user has taken a field off the rule. */
   const [categoryId, setCategoryId] = useState<string | null>(seed.categoryId);
@@ -181,9 +187,10 @@ export function ExpenseForm({
     counts: isPrefilled,
   });
   const [isNewCategoryOpen, setIsNewCategoryOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
 
-  /* A category made from the "New" pill is a choice the user made, exactly as
-     a tapped pill is — so it takes the field off any rule the same way. */
+  /* A category made from the sheet is a choice the user made, exactly as a
+     tapped chip is — so it takes the field off any rule the same way. */
   const pickCategory = (id: string) => {
     setCategoryId(id);
     setOverridden((current) => ({ ...current, category: true }));
@@ -205,14 +212,11 @@ export function ExpenseForm({
     });
   }, [navigation, opensOnAmount]);
 
-  const categoryOptions = useMemo(
-    () => categories.map((category) => ({ id: category.id, label: category.name })),
-    [categories],
-  );
-  const accountOptions = useMemo(
-    () => accounts.map((account) => ({ id: account.id, label: account.name })),
-    [accounts],
-  );
+  /* Both are needed: the pad can be put away with the field still focused
+     (Android's back), and the keyboard can be up for another field. */
+  const [isAmountFocused, setIsAmountFocused] = useState(false);
+  const isKeyboardUp = useKeyboardState((state) => state.isVisible);
+  const isPadBar = isAmountFocused && isKeyboardUp;
 
   /* Rules run as the item is typed — §4.6, highest priority first. */
   const fill = useMemo(() => matchRule(rules, { item, note }), [rules, item, note]);
@@ -278,13 +282,7 @@ export function ExpenseForm({
   });
 
   /** Keeps the time of day when only the date changes, so ordering stays sane. */
-  const setDay = (choice: DayChoice) => {
-    setDayChoice(choice);
-    if (choice === 'other') {
-      setIsPickerOpen(true);
-      return;
-    }
-    const target = choice === 'today' ? now : now - MS_PER_DAY;
+  const moveToDay = (target: number) => {
     const clock = occurredAt - startOfLocalDay(occurredAt);
     setOccurredAt(startOfLocalDay(target) + clock);
   };
@@ -310,7 +308,6 @@ export function ExpenseForm({
     setEntry(EMPTY_ENTRY);
     setItem('');
     setNote('');
-    setIsNoteOpen(false);
     setCategoryId(null);
     setCountsToBudget(true);
     amountRef.current?.focus();
@@ -324,250 +321,258 @@ export function ExpenseForm({
       .slice(0, 4);
   }, [item, recentItems]);
 
+  /* Derived, so a date sheet closed without a choice leaves nothing to undo. */
+  const dayChoice = dayChoiceOf(occurredAt, now);
+  const dayOptions = [
+    { id: 'today' as const, label: 'Today' },
+    { id: 'yesterday' as const, label: 'Yesterday' },
+    {
+      id: 'other' as const,
+      label: dayChoice === 'other' ? formatDayShort(occurredAt, now) : 'Pick a date',
+    },
+  ];
+
+  /* The most used few, with the chosen one always among them: a rule, the sheet
+     or a new category can pick one from further down, and a choice that isn't
+     on screen reads as nothing having happened. */
+  const top = categories.slice(0, TOP_CATEGORIES);
+  const activeCategory = categories.find((category) => category.id === activeCategoryId);
+  const shownCategories =
+    activeCategory === undefined || top.includes(activeCategory)
+      ? top
+      : [...top.slice(0, TOP_CATEGORIES - 1), activeCategory];
+
+  const activeAccount = accounts.find((account) => account.id === activeAccountId);
+  const accountItems = accounts.map((account) => ({
+    id: account.id,
+    name: account.name,
+    detail: account.last4
+      ? `${ACCOUNT_TYPE_LABELS[account.type]} ••${account.last4}`
+      : ACCOUNT_TYPE_LABELS[account.type],
+  }));
+
+  const submit = () => {
+    /* onSubmit reports its own success; the rule counter is moved by the route
+       once the write lands, for the same reason. */
+    onSubmit(draft(), appliedRuleId());
+  };
+
+  const saveLabel = isSubmitting ? 'Saving…' : submitLabel;
+
   return (
-    <FormScreen
-      title={title}
-      closeIcon={X}
-      closeLabel="Close"
-      onClose={onClose}
-      contentContainerClassName="gap-5 pb-6"
-      above={
-        <View className="items-center gap-1 px-5 py-6">
-          <Typography type="body-xs" color="muted">
-            Amount
-          </Typography>
+    <>
+      <FormScreen
+        title={title}
+        closeIcon={isBack ? undefined : X}
+        closeLabel={isBack ? 'Back' : 'Close'}
+        onClose={onClose}
+        contentContainerClassName="gap-3.5 px-5 pt-2 pb-4"
+        footer={
+          <>
+            {errorMessage !== null && (
+              <Typography accessibilityRole="alert" className="type-caption text-danger">
+                {errorMessage}
+              </Typography>
+            )}
+
+            {errorMessage === null && blocker !== null && (
+              <Typography className="type-caption text-muted">{blocker}</Typography>
+            )}
+
+            {/* One bar, not two: while the number pad is up it offers the way
+                out of the pad in place of Save & add another. */}
+            <View className="flex-row gap-2.5">
+              {isPadBar ? (
+                <Button
+                  tone="secondary"
+                  label="More details"
+                  size="lg"
+                  className="flex-1"
+                  onPress={() => Keyboard.dismiss()}
+                />
+              ) : (
+                onSubmitAndContinue && (
+                  <Button
+                    tone="secondary"
+                    label="Save, add another"
+                    size="lg"
+                    className="flex-1"
+                    isDisabled={!canSave}
+                    onPress={() => void handleSubmitAndContinue()}
+                  />
+                )
+              )}
+              <Button label={saveLabel} className="flex-1" isDisabled={!canSave} onPress={submit} />
+            </View>
+          </>
+        }>
+        {notice}
+
+        <View className="gap-2">
           <AmountInput
             ref={amountRef}
             value={entry}
             onChangeValue={setEntry}
             accessibilityLabel="Amount"
             autoFocus={opensOnAmount}
+            onFocus={() => setIsAmountFocused(true)}
+            onBlur={() => setIsAmountFocused(false)}
           />
           {amountOptions.length > 1 && (
-            <View className="flex-row flex-wrap justify-center gap-2 pt-2">
-              {amountOptions.map((option) => {
-                const isChosen = amountMinor === option;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isChosen }}
-                    accessibilityLabel={`Use ${formatMinor(option)}`}
-                    onPress={() => setEntry(minorToEntry(option))}
-                    className={
-                      isChosen
-                        ? 'rounded-full border border-accent bg-surface px-3 py-1.5 active:opacity-60'
-                        : 'rounded-full border border-border bg-surface px-3 py-1.5 active:opacity-60'
-                    }>
-                    <Typography type="body-xs" color={isChosen ? 'default' : 'muted'}>
-                      {formatMinor(option)}
-                    </Typography>
-                  </Pressable>
-                );
-              })}
-            </View>
-          )}
-        </View>
-      }
-      footer={
-        <>
-          {errorMessage !== null && (
-            <Typography type="body-xs" className="text-danger">
-              {errorMessage}
-            </Typography>
-          )}
-
-          {errorMessage === null && blocker !== null && (
-            <Typography type="body-xs" color="muted">
-              {blocker}
-            </Typography>
-          )}
-
-          <View className="flex-row gap-3">
-            {onSubmitAndContinue && (
-              <View className="flex-1">
-                <Button
-                  tone="secondary"
-                  label="Save & add another"
-                  isDisabled={!canSave}
-                  onPress={() => void handleSubmitAndContinue()}
+            <View className="flex-row flex-wrap justify-center gap-2">
+              {amountOptions.map((option) => (
+                <Chip
+                  key={option}
+                  label={formatMinor(option)}
+                  compact
+                  selected={amountMinor === option}
+                  accessibilityLabel={`Use ${formatMinor(option)}`}
+                  onPress={() => setEntry(minorToEntry(option))}
                 />
-              </View>
-            )}
-            <View className="flex-1">
-              <Button
-                label={isSubmitting ? 'Saving…' : submitLabel}
-                isDisabled={!canSave}
-                onPress={() => {
-                  /* onSubmit reports its own success; the rule counter is moved
-                     by the route once the write lands, for the same reason. */
-                  onSubmit(draft(), appliedRuleId());
-                }}
-              />
+              ))}
             </View>
-          </View>
-        </>
-      }>
-      {notice !== undefined && <View className="px-5">{notice}</View>}
-
-      <View className="gap-2 px-5">
-        <SectionHeader label="Item" />
-        <Input
-          placeholder="What did you buy?"
-          value={item}
-          onChangeText={setItem}
-          autoCapitalize="sentences"
-        />
-        {suggestions.length > 0 && (
-          <View className="flex-row flex-wrap gap-2">
-            {suggestions.map((suggestion) => (
-              <Pressable
-                key={suggestion}
-                accessibilityRole="button"
-                accessibilityLabel={`Use ${suggestion}`}
-                onPress={() => setItem(suggestion)}
-                className="rounded-full bg-surface px-3 py-1.5 active:opacity-60">
-                <Typography type="body-xs" color="muted">
-                  {suggestion}
-                </Typography>
-              </Pressable>
-            ))}
-          </View>
-        )}
-        {fill && (
-          <View className="flex-row items-center gap-2 rounded-2xl bg-surface px-3 py-2.5">
-            <Icon icon={Sparkles} color="accent" size={14} />
-            <Typography type="body-xs" color="muted" className="flex-1">
-              {isPrefilled
-                ? `“${fill.rule.name}” matches this item. Nothing was changed for you.`
-                : `Filled in by “${fill.rule.name}” — change anything below to override it.`}
-            </Typography>
-          </View>
-        )}
-      </View>
-
-      <View className="gap-2">
-        <View className="px-5">
-          <SectionHeader label="Category" trailing={ruleCategoryId ? <RuleBadge /> : undefined} />
+          )}
         </View>
-        {/* One wrapper around both: the sheet's content is portalled, but its
-            root still renders a View here, and as a direct child of the
-            column it would take a share of the `gap`. */}
-        <View>
-          <FilterChipBar
-            options={categoryOptions}
+
+        <View className="gap-2">
+          <TextField
+            placeholder="What did you buy?"
+            value={item}
+            onChangeText={setItem}
+            autoCapitalize="sentences"
+          />
+          {suggestions.length > 0 && (
+            <View className="flex-row flex-wrap gap-2">
+              {suggestions.map((suggestion) => (
+                <Chip
+                  key={suggestion}
+                  label={suggestion}
+                  tone="surface"
+                  compact
+                  accessibilityLabel={`Use ${suggestion}`}
+                  onPress={() => setItem(suggestion)}
+                />
+              ))}
+            </View>
+          )}
+          {fill && (
+            <View className="flex-row items-center gap-2 rounded-[18px] bg-surface px-3.5 py-2.5">
+              <Icon icon={Sparkles} color="link" size={16} />
+              <Typography className="type-caption flex-1 text-muted">
+                {isPrefilled
+                  ? `“${fill.rule.name}” matches this item. Nothing was changed for you.`
+                  : `Filled in by “${fill.rule.name}” — change anything below to override it.`}
+              </Typography>
+            </View>
+          )}
+        </View>
+
+        <View className="gap-1.5">
+          {ruleCategoryId !== null && <RuleBadge />}
+          <ChipWrap
+            columns={3}
+            accessibilityLabel="Category"
+            options={shownCategories.map((category) => ({ id: category.id, label: category.name }))}
             selectedId={activeCategoryId}
             onSelect={pickCategory}
-            onCreate={() => {
-              /* The amount or item keyboard is likely still up, and would sit
-                 over a sheet that has its own field to type into. */
-              Keyboard.dismiss();
-              setIsNewCategoryOpen(true);
+            more={{
+              label: categories.length === 0 ? 'New' : `All ${categories.length}`,
+              onPress: () => setOpenSheet('category'),
             }}
-            createLabel="New category"
-          />
-          <NewCategorySheet
-            isOpen={isNewCategoryOpen}
-            onOpenChange={setIsNewCategoryOpen}
-            onCreated={pickCategory}
           />
         </View>
-      </View>
 
-      <View className="gap-2">
-        <View className="px-5">
-          <SectionHeader label="Account" trailing={appliedAccount ? <RuleBadge /> : undefined} />
-        </View>
-        {accountOptions.length > 0 ? (
-          <FilterChipBar
-            options={accountOptions}
-            selectedId={activeAccountId}
-            onSelect={(id) => {
-              setAccountId(id);
-              setOverridden((current) => ({ ...current, account: true }));
-            }}
+        {accounts.length > 0 ? (
+          <PickerRow
+            label={appliedAccount ? 'Paid from · From rule' : 'Paid from'}
+            /* An id with no match is an archived account the expense still names. */
+            value={activeAccount?.name ?? (activeAccountId ? 'Archived account' : 'Not set')}
+            onPress={() => setOpenSheet('account')}
           />
         ) : (
-          <Typography type="body-xs" color="muted" className="px-5">
+          <Typography className="type-caption px-1 text-muted">
             No accounts yet — add one in Settings to track which card paid.
           </Typography>
         )}
-      </View>
 
-      <View className="gap-2">
-        <View className="px-5">
-          <SectionHeader label="Date" trailing={
-            <Typography type="body-xs" color="muted">
-              {formatDayLabel(occurredAt, now)}
-            </Typography>
-          } />
-        </View>
-        <FilterChipBar options={DAY_OPTIONS} selectedId={dayChoice} onSelect={setDay} />
-        {isPickerOpen && (
-          <View className="px-5">
-            <DateTimePicker
-              value={new Date(occurredAt)}
-              mode="date"
-              display="default"
-              accentColor={accentColor}
-              maximumDate={new Date(now)}
-              onValueChange={(_event, date) => {
-                const clock = occurredAt - startOfLocalDay(occurredAt);
-                setOccurredAt(startOfLocalDay(date.getTime()) + clock);
-                setDayChoice(dayChoiceOf(date.getTime(), now));
-                setIsPickerOpen(false);
-              }}
-              onDismiss={() => setIsPickerOpen(false)}
-            />
-          </View>
-        )}
-      </View>
-
-      <View className="gap-2 px-5">
-        <SectionHeader
-          label="Counts to budget"
-          trailing={ruleCounts !== undefined ? <RuleBadge /> : undefined}
+        <Segmented
+          accessibilityLabel="Date"
+          options={dayOptions}
+          selectedId={dayChoice}
+          onSelect={(choice) => {
+            if (choice === 'other') setOpenSheet('date');
+            else moveToDay(choice === 'today' ? now : now - MS_PER_DAY);
+          }}
         />
-        <View className="flex-row items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3">
-          <Typography type="body-sm" color="muted" className="flex-1">
-            {activeCounts ? 'Part of the monthly budget' : 'Tracked, but outside the budget'}
-          </Typography>
-          <Switch
-            isSelected={activeCounts}
-            onSelectedChange={(next) => {
-              setCountsToBudget(next);
-              setOverridden((current) => ({ ...current, counts: true }));
-            }}
-            accessibilityLabel="Counts to budget"
-          />
-        </View>
-      </View>
 
-      <View className="gap-2 px-5">
-        {isNoteOpen ? (
-          <>
-            <SectionHeader label="Note" />
-            <Input
-              placeholder="Anything worth remembering"
-              value={note}
-              onChangeText={setNote}
-              multiline
-              numberOfLines={3}
-            />
-          </>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setIsNoteOpen(true)}
-            className="self-start active:opacity-60">
-            <Typography type="body-sm" className="text-link">
-              Add a note
-            </Typography>
-          </Pressable>
-        )}
-      </View>
+        <ToggleRow
+          card
+          label="Counts to budget"
+          description={
+            ruleCounts !== undefined
+              ? 'Set by a rule'
+              : activeCounts
+                ? undefined
+                : 'Tracked, but outside the budget'
+          }
+          value={activeCounts}
+          onValueChange={(next) => {
+            setCountsToBudget(next);
+            setOverridden((current) => ({ ...current, counts: true }));
+          }}
+        />
 
-      {extra !== undefined && <View className="gap-4 px-5">{extra}</View>}
-    </FormScreen>
+        {/* Not a TextField: that is either one line or 120 high, and a note is
+            one line until it is more. */}
+        <TextInput
+          className={`min-h-[52px] px-[18px] py-3 ${FIELD}`}
+          multiline
+          placeholder="Add a note"
+          placeholderTextColorClassName="accent-muted"
+          selectionColorClassName="accent-accent"
+          cursorColorClassName="accent-accent"
+          accessibilityLabel="Note"
+          value={note}
+          onChangeText={setNote}
+        />
+
+        {typeof extra === 'function' ? extra({ categoryId: activeCategoryId }) : extra}
+      </FormScreen>
+
+      <CategorySheet
+        isOpen={openSheet === 'category'}
+        onOpenChange={(open) => setOpenSheet(open ? 'category' : null)}
+        categories={categories}
+        selectedId={activeCategoryId}
+        onSelect={pickCategory}
+        onCreate={(name) => {
+          setNewCategoryName(name);
+          setIsNewCategoryOpen(true);
+        }}
+      />
+      <NewCategorySheet
+        isOpen={isNewCategoryOpen}
+        onOpenChange={setIsNewCategoryOpen}
+        initialName={newCategoryName}
+        onCreated={pickCategory}
+      />
+      <AccountSheet
+        isOpen={openSheet === 'account'}
+        onOpenChange={(open) => setOpenSheet(open ? 'account' : null)}
+        accounts={accountItems}
+        selectedId={activeAccountId}
+        onSelect={(id) => {
+          setAccountId(id);
+          setOverridden((current) => ({ ...current, account: true }));
+        }}
+      />
+      <DateSheet
+        isOpen={openSheet === 'date'}
+        onOpenChange={(open) => setOpenSheet(open ? 'date' : null)}
+        value={occurredAt}
+        maxDate={now}
+        onSelect={moveToDay}
+      />
+    </>
   );
 }

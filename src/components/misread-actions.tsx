@@ -1,10 +1,9 @@
 import { router } from 'expo-router';
-import { Typography } from 'heroui-native';
-import { GraduationCap } from '@/components/icons';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { Icon } from './icon';
+import { GroupCard } from './group-card';
+import { SettingsRow } from './settings-row';
 import { TemplateShare } from './template-share';
 
 import type { CandidateDetail } from '@/db/repositories/captures';
@@ -38,29 +37,32 @@ function readingOf(candidate: CandidateDetail): ReadingSummary {
 export function MisreadActions({ candidate }: MisreadActionsProps) {
   const [masked] = useState(() => maskMessage(candidate.body));
   const [reading] = useState(() => readingOf(candidate));
+  const [isSharing, setIsSharing] = useState(false);
 
   return (
-    <View className="gap-3">
-      <Pressable
-        accessibilityRole="button"
+    <GroupCard heading="Did Finly read it wrong?">
+      <SettingsRow
+        label="Teach Finly this format"
         accessibilityLabel="Read this wrong? Teach Finly this format"
         onPress={() =>
           router.push({ pathname: '/settings/templates/editor', params: { candidateId: candidate.id } })
         }
-        className="flex-row items-center gap-2 self-start active:opacity-60">
-        <Icon icon={GraduationCap} color="link" size={14} />
-        <Typography type="body-xs" className="text-link">
-          Read this wrong? Teach Finly this format
-        </Typography>
-      </Pressable>
-      <TemplateShare
-        maskedMessage={masked}
-        template={null}
-        sender={candidate.sender}
-        issuer={candidate.issuer}
-        reading={reading}
-        collapsedLabel="Or send it to the developer, masked"
       />
-    </View>
+      {isSharing ? (
+        <View className="py-3">
+          <TemplateShare
+            initiallyOpen
+            maskedMessage={masked}
+            template={null}
+            sender={candidate.sender}
+            issuer={candidate.issuer}
+            reading={reading}
+            collapsedLabel="Send it to the developer, masked"
+          />
+        </View>
+      ) : (
+        <SettingsRow label="Send it to the developer, masked" onPress={() => setIsSharing(true)} />
+      )}
+    </GroupCard>
   );
 }
