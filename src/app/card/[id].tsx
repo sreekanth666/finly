@@ -1,21 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { ArrowLeft, CreditCard, Plus, Receipt, Wallet } from '@/components/icons';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 
-import { Amount } from '@/components/amount';
 import { Button } from '@/components/button';
+import { CardCycleList } from '@/components/card-cycle-list';
+import { CardHero } from '@/components/card-hero';
 import { CardOwedSheet } from '@/components/card-owed-sheet';
-import { UTILISATION_STATUSES } from '@/components/card-utilisation-list';
-import { Icon } from '@/components/icon';
-import { IconButton } from '@/components/icon-button';
-import { Meter } from '@/components/meter';
+import { CardPaymentList } from '@/components/card-payment-list';
 import { NotFound } from '@/components/not-found';
 import { RecordCardPaymentSheet, type CardPaymentDraft } from '@/components/record-card-payment-sheet';
 import { SafeAreaView } from '@/components/safe-area-view';
-import { SectionHeader } from '@/components/section-header';
-import { SwipeToDelete } from '@/components/swipe-to-delete';
+import { ScreenHeader } from '@/components/screen-header';
+import { CARD } from '@/components/shapes';
 import { UndoToast } from '@/components/undo-toast';
 import {
   addCardPayment,
@@ -23,11 +20,9 @@ import {
   setCardOpeningOwed,
   softDeleteCardPayment,
   undoConversion,
-  type CardPaymentListItem,
 } from '@/db/repositories/card-payments';
 import { useAction, useSubmitOnce } from '@/db/use-action';
-import { absMinor, formatMinor, speakMinor, type Minor } from '@/domain/money';
-import { formatDateLong, formatDayLabel } from '@/domain/period';
+import type { Minor } from '@/domain/money';
 import { useCard } from '@/features/accounts/hooks';
 import { useAccounts } from '@/features/catalog/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
@@ -38,31 +33,6 @@ type Undoable =
 
 const firstParam = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
-
-function PaymentRow({ payment }: { payment: CardPaymentListItem }) {
-  return (
-    <View className="flex-row items-center gap-3 bg-surface px-3 py-2.5">
-      <View className="size-9 items-center justify-center rounded-xl bg-surface-secondary">
-        <Icon icon={Wallet} color="income" size={16} />
-      </View>
-
-      <View className="flex-1 gap-0.5">
-        <Typography type="body-sm" weight="semibold" truncate>
-          {payment.note ?? 'Payment'}
-        </Typography>
-        <Typography type="body-xs" color="muted" truncate>
-          {[formatDayLabel(payment.paidAt), payment.fromAccount?.name].filter(Boolean).join(' · ')}
-        </Typography>
-      </View>
-
-      <Amount
-        value={payment.amountMinor}
-        className="type-amount-sm text-income"
-        fractionClassName="type-amount-sm"
-      />
-    </View>
-  );
-}
 
 /**
  * One credit card: what it owes, the payments against it, and the way in to
@@ -138,203 +108,111 @@ export default function CardScreen() {
   }
   if (view === undefined) return null;
 
-  const { account, standing, payments } = view;
-  const status = UTILISATION_STATUSES[standing.band];
+  const { account, standing, payments, cycleExpenses } = view;
   const isTracked = standing.owedMinor !== null;
-  const isInCredit = standing.owedMinor !== null && standing.owedMinor < 0;
-  const headline = standing.owedMinor === null ? standing.cycleSpendMinor : absMinor(standing.owedMinor);
-  const cycleLine = `This cycle: ${formatMinor(standing.cycleSpendMinor, { showFraction: false })} spent · ${
-    standing.daysToStatement === 1 ? '1 day' : `${standing.daysToStatement} days`
-  } to statement`;
+  const paymentError = remove.errorMessage ?? unconvert.errorMessage ?? restore.errorMessage;
 
   const openTransactions = () =>
     navigate({
       pathname: '/transactions',
       params: { account: account.id, at: String(Date.now()) },
     });
+  const editCard = () => navigate(`/settings/accounts/${account.id}`);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={['top']}>
-      <ScrollView contentContainerClassName="gap-6 px-5 pb-10 pt-2" showsVerticalScrollIndicator={false}>
-        <View className="flex-row items-center justify-between gap-2">
-          <IconButton icon={ArrowLeft} label="Go back" onPress={() => router.back()} />
-          <Button
-            label="Edit card"
-            tone="secondary"
-            size="sm"
-            onPress={() => navigate(`/settings/accounts/${account.id}`)}
+    <SafeAreaView className="flex-1 bg-background" edges={['top', 'bottom']}>
+      {/* The toast is placed against this box, so it clears the system bar. */}
+      <View className="flex-1">
+        <ScrollView
+          contentContainerClassName="gap-4 px-5 pt-2 pb-10"
+          showsVerticalScrollIndicator={false}>
+          <ScreenHeader
+            title={account.name}
+            onBack={() => router.back()}
+            trailing={
+              <Button
+                label="Edit"
+                tone="text"
+                size="sm"
+                accessibilityLabel="Edit card"
+                onPress={editCard}
+              />
+            }
           />
-        </View>
 
-        <View className="items-center gap-1">
-          <Icon icon={CreditCard} color="muted" size={20} />
-          <Typography type="h5" weight="semibold">
-            {account.name}
-          </Typography>
-          {account.last4 !== null && (
-            <Typography type="body-xs" color="muted">
-              {`•• ${account.last4}`}
-            </Typography>
+          {account.isArchived && (
+            <Typography className="type-body-sm text-muted">This card is archived.</Typography>
           )}
-        </View>
 
-        <View
-          className="gap-3 rounded-3xl bg-surface p-4"
-          accessible
-          accessibilityLabel={
-            standing.owedMinor === null
-              ? `${speakMinor(standing.cycleSpendMinor)} spent this cycle of ${speakMinor(standing.creditLimitMinor)}, ${status.label}`
-              : isInCredit
-                ? `${speakMinor(headline)} in credit`
-                : `${speakMinor(headline)} owed of ${speakMinor(standing.creditLimitMinor)}, ${status.label}`
-          }>
-          <View className="gap-1">
-            <Typography type="body-sm" color="muted">
-              {!isTracked ? 'Spent this cycle' : isInCredit ? 'In credit' : 'Owed'}
-            </Typography>
-            <Amount
-              value={headline}
-              className={isInCredit ? 'type-metric text-income' : 'type-metric text-foreground'}
-            />
-            <Typography type="body-xs" color="muted">
-              {`of ${formatMinor(standing.creditLimitMinor, { showFraction: false })} limit`}
-            </Typography>
-          </View>
+          <CardHero standing={standing} onEdit={editCard} />
 
-          <Meter progress={standing.utilisation} tone={status.meter} />
+          <Button label="Record a bill payment" onPress={() => setPaymentOpen(true)} />
 
-          <View className="flex-row items-center gap-1.5">
-            <Icon icon={status.icon} color={status.iconTone} size={12} />
-            <Typography type="body-xs" className={status.text}>
-              {`${status.label} · ${Math.round(standing.utilisation * 100)}%`}
-            </Typography>
-          </View>
+          <CardCycleList
+            expenses={cycleExpenses}
+            heading={standing.statementDay === null ? 'This month' : 'This cycle'}
+            onOpen={(expenseId) => navigate(`/expense/${expenseId}`)}
+            onSeeAll={openTransactions}
+          />
 
-          <View className="gap-1 border-t border-border pt-3">
-            <Typography type="body-xs" color="muted">
-              {isTracked
-                ? cycleLine
-                : `${standing.daysToStatement === 1 ? '1 day' : `${standing.daysToStatement} days`} to statement`}
-            </Typography>
-            {standing.trackedSince !== null && (
-              <Typography type="body-xs" color="muted">
-                {`Counting since ${formatDateLong(standing.trackedSince)}`}
+          {/* D20: until the card is anchored, nothing it could show would be what
+              it owes — the app has its purchases but not the payments before them. */}
+          <View className={`gap-3 px-5 py-[18px] ${CARD}`}>
+            <View>
+              <Typography accessibilityRole="header" className="type-heading">
+                {isTracked ? 'Balance' : 'Track what you owe'}
               </Typography>
-            )}
-          </View>
-        </View>
-
-        {/* D20: until the card is anchored, nothing it could show would be what
-            it owes — the app has its purchases but not the payments before them. */}
-        {!isTracked && (
-          <View className="gap-3 rounded-3xl bg-surface p-4">
-            <View className="gap-1">
-              <Typography type="body-sm" weight="semibold">
-                Track what you owe
-              </Typography>
-              <Typography type="body-xs" color="muted">
-                Enter what this card owes today, from its app or statement. Spending on it then adds
-                to that, and the payments you record bring it down.
+              <Typography type="body" color="muted">
+                {isTracked
+                  ? 'If the card’s app shows a different figure, enter it again.'
+                  : 'Enter today’s balance once. Finly keeps it up to date.'}
               </Typography>
             </View>
-            <Button label="Set what you owe" tone="secondary" onPress={() => setIsOwedOpen(true)} />
+            <Button
+              label={isTracked ? 'Adjust balance' : 'Enter balance'}
+              tone="secondary"
+              onPress={() => setIsOwedOpen(true)}
+            />
+          </View>
+
+          <CardPaymentList
+            payments={payments}
+            onDelete={async (paymentId) => {
+              const outcome = await remove.run(paymentId);
+              /* Offered only once the delete landed, as on Transactions. */
+              if (outcome.ok) setUndoable({ kind: 'deleted', paymentId });
+            }}
+          />
+
+          {paymentError !== null && (
+            <Typography accessibilityRole="alert" className="type-caption px-5 text-danger">
+              {paymentError}
+            </Typography>
+          )}
+        </ScrollView>
+
+        {undoable !== null && (
+          <View className="absolute inset-x-0 bottom-0">
+            <UndoToast
+              message={
+                undoable.kind === 'deleted' ? 'Payment removed' : 'Moved to this card’s payments'
+              }
+              onUndo={async () => {
+                if (undoable.kind === 'deleted') {
+                  await restore.run(undoable.paymentId);
+                  setUndoable(null);
+                } else {
+                  const outcome = await unconvert.run(undoable.paymentId);
+                  setUndoable(null);
+                  /* The expense is back where it came from, and so is the user. */
+                  if (outcome.ok) router.back();
+                }
+              }}
+              onExpire={() => setUndoable(null)}
+            />
           </View>
         )}
-
-        <View className="gap-3">
-          <Button icon={Plus} label="Record payment" onPress={() => setPaymentOpen(true)} />
-          <View className="flex-row gap-3">
-            {isTracked && (
-              <View className="flex-1">
-                <Button
-                  label="Adjust balance"
-                  tone="secondary"
-                  size="sm"
-                  onPress={() => setIsOwedOpen(true)}
-                />
-              </View>
-            )}
-            <View className="flex-1">
-              <Button
-                icon={Receipt}
-                label="Transactions"
-                tone="secondary"
-                size="sm"
-                accessibilityLabel="See this card's transactions"
-                onPress={openTransactions}
-              />
-            </View>
-          </View>
-        </View>
-
-        <View className="gap-3">
-          <SectionHeader
-            label="Payments"
-            trailing={
-              <Typography type="body-xs" color="muted">
-                {payments.length === 0 ? 'None yet' : `${payments.length} recorded`}
-              </Typography>
-            }
-          />
-
-          {payments.length === 0 ? (
-            <Typography type="body-xs" color="muted" className="px-1">
-              Payments you record here, from a card-bill alert in the inbox, or from an expense that
-              was really a bill payment will show up here.
-            </Typography>
-          ) : (
-            <View className="overflow-hidden rounded-3xl bg-surface">
-              {payments.map((payment) => (
-                <SwipeToDelete
-                  key={payment.id}
-                  accessibilityLabel={`Payment of ${speakMinor(payment.amountMinor)}`}
-                  onDelete={async () => {
-                    const outcome = await remove.run(payment.id);
-                    /* Offered only once the delete landed, as on Transactions. */
-                    if (outcome.ok) setUndoable({ kind: 'deleted', paymentId: payment.id });
-                  }}>
-                  <PaymentRow payment={payment} />
-                </SwipeToDelete>
-              ))}
-            </View>
-          )}
-
-          {(remove.errorMessage ?? unconvert.errorMessage ?? restore.errorMessage) !== null && (
-            <Typography type="body-xs" className="text-danger">
-              {remove.errorMessage ?? unconvert.errorMessage ?? restore.errorMessage}
-            </Typography>
-          )}
-
-          {payments.length > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={openTransactions}
-              className="self-start px-1 active:opacity-60">
-              <Typography type="body-xs" className="text-link">
-                See what was bought on this card
-              </Typography>
-            </Pressable>
-          )}
-        </View>
-      </ScrollView>
-
-      {undoable !== null && (
-        <UndoToast
-          message={undoable.kind === 'deleted' ? 'Payment removed' : 'Moved to this card’s payments'}
-          onUndo={async () => {
-            if (undoable.kind === 'deleted') {
-              await restore.run(undoable.paymentId);
-              setUndoable(null);
-            } else {
-              const outcome = await unconvert.run(undoable.paymentId);
-              setUndoable(null);
-              /* The expense is back where it came from, and so is the user. */
-              if (outcome.ok) router.back();
-            }
-          }}
-          onExpire={() => setUndoable(null)}
-        />
-      )}
+      </View>
 
       <RecordCardPaymentSheet
         isOpen={isPaymentOpen}
