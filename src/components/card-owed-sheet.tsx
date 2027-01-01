@@ -52,7 +52,13 @@ export function CardOwedSheet({
       onOpenChange={onOpenChange}
       title={isAdjusting ? 'Adjust balance' : 'Track what you owe'}
       size="62%"
-      keyboardBehavior="extend">
+      footer={
+        <Button
+          label={isSubmitting ? 'Saving…' : isAdjusting ? 'Save balance' : 'Start tracking'}
+          isDisabled={isSubmitting}
+          onPress={() => onSave(entryToMinor(entry))}
+        />
+      }>
       <Typography className="type-body-sm text-muted">
         {isAdjusting
           ? `Enter what ${cardName} owes today, from its app or statement. It replaces the figure here and counts on from now.`
@@ -70,12 +76,6 @@ export function CardOwedSheet({
           {errorMessage}
         </Typography>
       )}
-
-      <Button
-        label={isSubmitting ? 'Saving…' : isAdjusting ? 'Save balance' : 'Start tracking'}
-        isDisabled={isSubmitting}
-        onPress={() => onSave(entryToMinor(entry))}
-      />
     </Sheet>
   );
 }

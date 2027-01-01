@@ -26,6 +26,7 @@ import { entryToMinor, formatMinor, minorToEntry, type Minor } from '@/domain/mo
 import { formatDayShort, startOfLocalDay } from '@/domain/period';
 import { matchRule, type Rule } from '@/domain/rules';
 import { accountDetail } from '@/features/accounts/presentation';
+import { sentenceAmount } from '@/features/capture/presentation';
 
 /**
  * What the form hands back. `occurredAt` is a real instant now — the design pass
@@ -189,6 +190,8 @@ export function ExpenseForm({
     account: isPrefilled,
     counts: isPrefilled,
   });
+  /* What "Save, add another" last saved, named until the next one is begun. */
+  const [lastSaved, setLastSaved] = useState<string | null>(null);
   const [isNewCategoryOpen, setIsNewCategoryOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
@@ -313,6 +316,7 @@ export function ExpenseForm({
     });
     if (activeAccountId) setAccountId(activeAccountId);
 
+    setLastSaved(`Saved “${item.trim()}”, ${sentenceAmount(amountMinor)}`);
     setEntry(EMPTY_ENTRY);
     setItem('');
     setNote('');
@@ -380,6 +384,15 @@ export function ExpenseForm({
                 {errorMessage}
               </Typography>
             )}
+
+            {errorMessage === null &&
+              lastSaved !== null &&
+              entry === EMPTY_ENTRY &&
+              item.length === 0 && (
+                <Typography accessibilityRole="alert" className="type-caption text-success">
+                  {lastSaved}
+                </Typography>
+              )}
 
             {errorMessage === null && blocker !== null && (
               <Typography className="type-caption text-muted">{blocker}</Typography>

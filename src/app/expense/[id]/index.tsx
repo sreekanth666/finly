@@ -432,6 +432,7 @@ export default function ExpenseDetailScreen() {
         isOpen={isSheetOpen}
         onOpenChange={setSheetOpen}
         expenseTitle={expense.item}
+        spentAt={expense.occurredAt}
         outstanding={effectiveMinor}
         accounts={accounts.data ?? []}
         isSubmitting={settle.isPending}

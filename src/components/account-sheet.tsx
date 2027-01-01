@@ -7,6 +7,8 @@ import { GroupCard } from './group-card';
 import { Icon } from './icon';
 import { Sheet } from './sheet';
 
+import { numberAlike } from '@/features/expenses/account-labels';
+
 export type AccountSheetItem = {
   id: string;
   name: string;
@@ -36,13 +38,16 @@ export function AccountSheet({
   onNew,
   title = 'Paid from',
 }: AccountSheetProps) {
+  /* Two accounts can share a name and a detail line; a number parts them. */
+  const numbers = numberAlike(accounts.map(({ name, detail }) => `${name}\n${detail ?? ''}`));
+
   return (
     <Sheet isOpen={isOpen} onOpenChange={onOpenChange} title={title} size="70%">
       {accounts.length === 0 ? (
         <Typography className="type-body text-muted">No accounts yet.</Typography>
       ) : (
         <GroupCard className="px-[18px]">
-          {accounts.map((account) => {
+          {accounts.map((account, index) => {
             const isSelected = account.id === selectedId;
             return (
               <Pressable
@@ -56,7 +61,7 @@ export function AccountSheet({
                 className="min-h-[58px] flex-row items-center justify-between gap-3 py-2 active:opacity-60">
                 <View className="flex-1">
                   <Typography type="body" weight="semibold" numberOfLines={1}>
-                    {account.name}
+                    {numbers[index] == null ? account.name : `${account.name} (${numbers[index]})`}
                   </Typography>
                   {!!account.detail && (
                     <Typography className="type-caption text-muted" numberOfLines={1}>

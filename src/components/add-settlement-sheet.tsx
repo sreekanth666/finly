@@ -8,7 +8,7 @@ import { Button } from './button';
 import { DateSheet } from './date-sheet';
 import { Segmented } from './segmented';
 import { PickerRow } from './settings-row';
-import { Sheet } from './sheet';
+import { Sheet, SheetBody } from './sheet';
 import { TextField } from './text-field';
 
 import type { AccountRow } from '@/db/schema';
@@ -45,6 +45,13 @@ const instantFor = (
   return middayOf(choice === 'yesterday' ? now - MS_PER_DAY : now);
 };
 
+/** An expense dated ahead can still be repaid today. */
+const earliestDay = (spentAt: number, now: number = Date.now()): number =>
+  startOfLocalDay(Math.min(spentAt, now));
+
+const isOnOrAfter = (choice: DayChoice, minDay: number): boolean =>
+  startOfLocalDay(instantFor(choice, null)) >= minDay;
+
 export type SettlementDraft = {
   amountMinor: Minor;
   /** Epoch ms. */
@@ -58,6 +65,8 @@ export type AddSettlementSheetProps = {
   onOpenChange: (isOpen: boolean) => void;
   /** What the expense was for, so the sheet can say what it is settling. */
   expenseTitle: string;
+  /** When the expense happened. Money cannot come back before that day. */
+  spentAt: number;
   /** What is still outstanding — a settlement may not exceed it (§5). */
   outstanding: Minor;
   accounts: readonly AccountRow[];
@@ -69,12 +78,13 @@ export type AddSettlementSheetProps = {
 
 type SettlementFormProps = Pick<
   AddSettlementSheetProps,
-  'outstanding' | 'accounts' | 'isSubmitting' | 'errorMessage' | 'onAdd'
+  'spentAt' | 'outstanding' | 'accounts' | 'isSubmitting' | 'errorMessage' | 'onAdd'
 >;
 
 /* The sheet's content, mounted at each open, so every field starts fresh —
    also after a save, which closes the sheet from the screen. */
 function SettlementForm({
+  spentAt,
   outstanding,
   accounts,
   isSubmitting = false,
@@ -94,6 +104,8 @@ function SettlementForm({
   const [isDateOpen, setIsDateOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
 
+  const minDay = earliestDay(spentAt);
+
   const amountMinor = entryToMinor(entry);
   const exceeds = amountMinor > outstanding;
   const canAdd = amountMinor > 0 && !exceeds && !isSubmitting;
@@ -104,58 +116,63 @@ function SettlementForm({
 
   return (
     <>
-      <View className="items-center gap-1">
-        <Typography className="type-caption text-muted">Returned</Typography>
-        <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount returned" />
-        <Typography className="type-caption text-muted">
-          {`of ${formatMinor(outstanding, { showFraction: outstanding % 100 !== 0 })} outstanding`}
-        </Typography>
-        {exceeds && (
-          <Typography accessibilityRole="alert" className="type-caption text-center text-danger">
-            More than is outstanding — a settlement can’t exceed the expense.
+      <SheetBody
+        footer={
+          <Button
+            label={isSubmitting ? 'Saving…' : 'Add settlement'}
+            isBusy={isSubmitting}
+            isDisabled={!canAdd}
+            /* The sheet does not close itself: the cap is enforced inside the
+               write, so it is the write that decides whether this was accepted. */
+            onPress={() =>
+              onAdd({ amountMinor, settledAt: instantFor(day, picked), accountId, note })
+            }
+          />
+        }>
+        <View className="items-center gap-1">
+          <Typography className="type-caption text-muted">Returned</Typography>
+          <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount returned" />
+          <Typography className="type-caption text-muted">
+            {`of ${formatMinor(outstanding, { showFraction: outstanding % 100 !== 0 })} outstanding`}
+          </Typography>
+          {exceeds && (
+            <Typography accessibilityRole="alert" className="type-caption text-center text-danger">
+              More than is outstanding — a settlement can’t exceed the expense.
+            </Typography>
+          )}
+        </View>
+
+        <Segmented<DayChoice>
+          accessibilityLabel="Date returned"
+          options={[
+            { id: 'today', label: 'Today' },
+            ...(isOnOrAfter('yesterday', minDay)
+              ? [{ id: 'yesterday' as const, label: 'Yesterday' }]
+              : []),
+            { id: 'other', label: picked === null ? 'Pick a date' : formatDayLabel(picked) },
+          ]}
+          selectedId={day}
+          onSelect={(choice) => {
+            /* "Pick a date" is only chosen once a date actually is. */
+            if (choice === 'other') setIsDateOpen(true);
+            else setDay(choice);
+          }}
+        />
+
+        <PickerRow
+          label="Where it landed"
+          value={accountName}
+          onPress={() => setIsAccountOpen(true)}
+        />
+
+        <TextField label="Note" placeholder="Flatmate’s half" value={note} onChangeText={setNote} />
+
+        {errorMessage !== null && (
+          <Typography accessibilityRole="alert" className="type-caption text-danger">
+            {errorMessage}
           </Typography>
         )}
-      </View>
-
-      <Segmented<DayChoice>
-        accessibilityLabel="Date returned"
-        options={[
-          { id: 'today', label: 'Today' },
-          { id: 'yesterday', label: 'Yesterday' },
-          { id: 'other', label: picked === null ? 'Pick a date' : formatDayLabel(picked) },
-        ]}
-        selectedId={day}
-        onSelect={(choice) => {
-          /* "Pick a date" is only chosen once a date actually is. */
-          if (choice === 'other') setIsDateOpen(true);
-          else setDay(choice);
-        }}
-      />
-
-      <PickerRow
-        label="Where it landed"
-        value={accountName}
-        onPress={() => setIsAccountOpen(true)}
-      />
-
-      <TextField label="Note" placeholder="Flatmate’s half" value={note} onChangeText={setNote} />
-
-      {errorMessage !== null && (
-        <Typography accessibilityRole="alert" className="type-caption text-danger">
-          {errorMessage}
-        </Typography>
-      )}
-
-      <Button
-        label={isSubmitting ? 'Saving…' : 'Add settlement'}
-        isBusy={isSubmitting}
-        isDisabled={!canAdd}
-        /* The sheet does not close itself: the cap is enforced inside the
-           write, so it is the write that decides whether this was accepted. */
-        onPress={() =>
-          onAdd({ amountMinor, settledAt: instantFor(day, picked), accountId, note })
-        }
-      />
+      </SheetBody>
 
       {/* Declared inside the content so they mount after this sheet, and are
           therefore drawn over it. */}
@@ -163,6 +180,7 @@ function SettlementForm({
         isOpen={isDateOpen}
         onOpenChange={setIsDateOpen}
         value={instantFor(day, picked)}
+        minDate={minDay}
         onSelect={(ms) => {
           const choice = dayChoiceOf(ms);
           setPicked(choice === 'other' ? ms : null);
@@ -206,7 +224,8 @@ export function AddSettlementSheet({
       title="Add settlement"
       subtitle={`Money coming back against ${expenseTitle}. The original expense stays as it is.`}
       size="88%"
-      keyboardBehavior="extend">
+      keyboardBehavior="extend"
+      hasOwnBody>
       <SettlementForm {...form} />
     </Sheet>
   );

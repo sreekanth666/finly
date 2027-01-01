@@ -38,6 +38,8 @@ export type FormScreenProps = {
    */
   above?: ReactNode;
   contentContainerClassName?: string;
+  /** Further room under a focused field, for a button that sits just below it. */
+  focusClearance?: number;
   /** The action bar. Omitted entirely when there is nothing to put in it. */
   footer?: ReactNode;
   children: ReactNode;
@@ -83,6 +85,7 @@ export function FormScreen({
   header,
   above,
   contentContainerClassName,
+  focusClearance = 0,
   footer,
   children,
 }: FormScreenProps) {
@@ -110,7 +113,7 @@ export function FormScreen({
         className="flex-1"
         contentContainerClassName={contentContainerClassName}
         mode="layout"
-        bottomOffset={footerHeight + CARET_CLEARANCE}
+        bottomOffset={footerHeight + CARET_CLEARANCE + focusClearance}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         {children}

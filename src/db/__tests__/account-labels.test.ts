@@ -15,3 +15,16 @@ it('adds the last four digits, or the type without them, when names collide', ()
   ]);
   expect([...labels.values()]).toEqual(['HDFC ••0194', 'hdfc  · Bank account', 'Cash']);
 });
+
+it('numbers the ones that still read alike', () => {
+  const labels = accountLabels([
+    { id: 'a', name: 'SBI', type: 'bank', last4: null },
+    { id: 'b', name: 'SBI', type: 'bank', last4: null },
+    { id: 'c', name: 'SBI', type: 'bank', last4: '4821' },
+  ]);
+  expect([...labels.values()]).toEqual([
+    'SBI · Bank account (1)',
+    'SBI · Bank account (2)',
+    'SBI ••4821',
+  ]);
+});

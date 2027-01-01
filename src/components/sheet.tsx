@@ -3,6 +3,7 @@ import { BottomSheet, Typography } from 'heroui-native';
 import { X } from '@/components/icons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, Pressable, View } from 'react-native';
+import { useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { IconButton } from './icon-button';
@@ -36,10 +37,51 @@ export type SheetProps = {
   size?: `${number}%` | 'auto';
   /** `extend` suits a sheet with a search field at its top. */
   keyboardBehavior?: 'interactive' | 'extend';
-  /** Pinned under the scrolling content: the sheet's main button. */
+  /**
+   * Pinned under the scrolling content, and above the keyboard: the sheet's
+   * main button.
+   */
   footer?: ReactNode;
+  /**
+   * The children bring their own `SheetBody`. For a form whose state lives
+   * inside the sheet, which could not otherwise hand its button to `footer`.
+   */
+  hasOwnBody?: boolean;
   children: ReactNode;
 };
+
+/**
+ * A sheet's scrolling content and the button pinned under it. The sheet shortens
+ * this by the keyboard's height, so the footer stays in reach while typing.
+ */
+export function SheetBody({
+  footer,
+  roomy = false,
+  children,
+}: Pick<SheetProps, 'footer' | 'roomy' | 'children'>) {
+  const insets = useSafeAreaInsets();
+  const isKeyboardUp = useKeyboardState((state) => state.isVisible);
+  const bottom = insets.bottom + AIR_BELOW;
+
+  return (
+    <>
+      <BottomSheetScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}>
+        <View
+          className="gap-3 px-5"
+          style={{ paddingBottom: footer === undefined ? bottom : roomy ? 14 : 12 }}>
+          {children}
+        </View>
+      </BottomSheetScrollView>
+      {footer !== undefined && (
+        <View className="px-5 pt-1" style={{ paddingBottom: isKeyboardUp ? 12 : bottom }}>
+          {footer}
+        </View>
+      )}
+    </>
+  );
+}
 
 /**
  * Every bottom sheet's frame.
@@ -66,6 +108,7 @@ export function Sheet({
   size = '60%',
   keyboardBehavior = 'interactive',
   footer,
+  hasOwnBody = false,
   children,
 }: SheetProps) {
   const insets = useSafeAreaInsets();
@@ -77,9 +120,10 @@ export function Sheet({
   /* Read by the close callback, which the sheet may call from an older render. */
   const openRef = useRef(isOpen);
   useEffect(() => {
+    /* Opening: a field on the screen behind would leave the keyboard over the
+       sheet. Closing: one in the sheet would leave it over the screen. */
+    if (isOpen || openRef.current) Keyboard.dismiss();
     openRef.current = isOpen;
-    /* A field on the screen behind would leave the keyboard over the sheet. */
-    if (isOpen) Keyboard.dismiss();
   }, [isOpen]);
 
   const bottom = insets.bottom + AIR_BELOW;
@@ -131,17 +175,12 @@ export function Sheet({
   ) : (
     <View className="flex-1">
       {header}
-      <BottomSheetScrollView
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        <View className="gap-3 px-5" style={{ paddingBottom: footer === undefined ? bottom : roomy ? 14 : 12 }}>
+      {hasOwnBody ? (
+        children
+      ) : (
+        <SheetBody footer={footer} roomy={roomy}>
           {children}
-        </View>
-      </BottomSheetScrollView>
-      {footer !== undefined && (
-        <View className="px-5 pt-1" style={{ paddingBottom: bottom }}>
-          {footer}
-        </View>
+        </SheetBody>
       )}
     </View>
   );
