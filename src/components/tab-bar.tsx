@@ -96,7 +96,12 @@ export const TabItem = forwardRef<View, TabItemProps>(
           { flexDirection: 'column', justifyContent: 'center' },
         ]}
         {...props}>
-        <View className={`h-8 w-14 items-center justify-center rounded-2xl ${state.pill}`}>
+        {/* Kept as a real view while idle. With a radius and no fill, Android
+            flattens it away, and then creates it on focus from only the props
+            that changed: a fill with square corners. */}
+        <View
+          collapsable={false}
+          className={`h-8 w-14 items-center justify-center rounded-2xl ${state.pill}`}>
           <Icon icon={icon} color={state.icon} size={22} />
         </View>
         <Typography

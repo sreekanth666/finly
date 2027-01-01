@@ -85,7 +85,9 @@ function CategoryList({
                   </Pressable>
                 );
               })}
-              {pair.length === 1 && <View className="flex-1" />}
+              {/* Padded as a tile is: flex-1 shares only what is left over the
+                  padding, so a bare filler would leave the lone tile wider. */}
+              {pair.length === 1 && <View className="flex-1 px-3.5" />}
             </View>
           ))}
         </View>

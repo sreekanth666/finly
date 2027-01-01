@@ -10,7 +10,8 @@ import { Icon } from './icon';
  * opens the full list.
  */
 export type ChipTone = 'soft' | 'surface' | 'more';
-export type ChipSize = 'md' | 'lg';
+/** `sm` is for a suggestion, which must not compete with the choices around it. */
+export type ChipSize = 'sm' | 'md' | 'lg';
 
 const IDLE: Record<ChipTone, { fill: string; text: string }> = {
   soft: { fill: 'bg-surface-secondary', text: 'text-foreground' },
@@ -20,9 +21,13 @@ const IDLE: Record<ChipTone, { fill: string; text: string }> = {
 const SELECTED = { fill: 'bg-accent', text: 'text-accent-foreground' };
 
 const SIZES: Record<ChipSize, string> = {
-  md: 'min-h-12 rounded-3xl',
-  lg: 'min-h-[52px] rounded-[26px]',
+  sm: 'min-h-9 rounded-[18px] px-3',
+  md: 'min-h-12 rounded-3xl px-4',
+  lg: 'min-h-[52px] rounded-[26px] px-4',
 };
+
+/* Half the gap between two rows of chips, so neighbours' targets never overlap. */
+const SMALL_HIT_SLOP = 4;
 
 export type ChipProps = {
   label: string;
@@ -57,14 +62,15 @@ export function Chip({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      className={`flex-row items-center justify-center gap-1.5 px-4 active:opacity-60 ${SIZES[size]} ${style.fill} ${className}`}>
+      hitSlop={size === 'sm' ? SMALL_HIT_SLOP : undefined}
+      className={`flex-row items-center justify-center gap-1.5 active:opacity-60 ${SIZES[size]} ${style.fill} ${className}`}>
       {icon && (
         <Icon icon={icon} color={selected ? 'accent-foreground' : 'link'} size={18} />
       )}
       <Typography
         type={compact ? 'body-sm' : 'body'}
-        weight="semibold"
-        className={`shrink ${style.text}`}
+        weight={size === 'sm' ? 'medium' : 'semibold'}
+        className={`shrink ${size === 'sm' ? 'type-caption ' : ''}${style.text}`}
         numberOfLines={1}>
         {label}
       </Typography>

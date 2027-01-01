@@ -9,7 +9,7 @@ import { BudgetStepper } from '@/components/budget-stepper';
 import { Button } from '@/components/button';
 import { FormScreen } from '@/components/form-screen';
 import { GroupCard } from '@/components/group-card';
-import { SettingsHeading } from '@/components/settings-screen';
+import { SectionHeader } from '@/components/section-header';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
 import { setDefaultMonthlyBudget } from '@/db/repositories/budgets';
@@ -32,6 +32,9 @@ import {
 import { currentPeriod, formatPeriodLong, formatPeriodMonth } from '@/domain/period';
 import type { PeriodResult } from '@/domain/budget';
 
+/** Paise only when there are some, as the rest of the app shows money. */
+const money = (value: Minor): string => formatMinor(value, { showFraction: value % 100 !== 0 });
+
 /** Spelled out per state so the compiler sees both. */
 const PERIOD_STATUS = {
   over: { label: 'Overspent', text: 'text-danger' },
@@ -53,6 +56,7 @@ function PeriodRow({ period }: { period: PeriodResult }) {
             value={absMinor(period.remaining)}
             className={`type-amount ${status.text}`}
             fractionClassName="type-amount"
+            showFraction="auto"
           />
         </View>
       </View>
@@ -63,14 +67,14 @@ function PeriodRow({ period }: { period: PeriodResult }) {
         </Typography>
         {period.carryOver > 0 && (
           <Typography className="type-caption text-danger">
-            {`− ${formatMinor(period.carryOver)} carried in`}
+            {`− ${money(period.carryOver)} carried in`}
           </Typography>
         )}
         <Typography className="type-caption text-muted">
-          {`Available ${formatMinor(period.available)}`}
+          {`Available ${money(period.available)}`}
         </Typography>
         <Typography className="type-caption text-muted">
-          {`Spent ${formatMinor(period.spent)}`}
+          {`Spent ${money(period.spent)}`}
         </Typography>
       </View>
     </View>
@@ -84,14 +88,14 @@ function perDayLine(draft: Minor, month: BudgetSummary): string {
 
   if (remaining <= 0) {
     return month.spentMinor > 0
-      ? `Already spent for ${name}`
+      ? `${name}’s budget is already used up`
       : `The carry-over leaves nothing for ${name}`;
   }
   const perDay = dailyAllowance(remaining, month.period);
   /* Under one whole unit a day rounds down to nothing, which would mislead. */
   return perDay > 0
     ? `${formatMinor(perDay, { showFraction: false })} a day for the rest of ${name}`
-    : `${formatMinor(remaining)} left for the rest of ${name}`;
+    : `${money(remaining)} left for the rest of ${name}`;
 }
 
 export default function BudgetSettingsScreen() {
@@ -175,7 +179,7 @@ export default function BudgetSettingsScreen() {
             />
           )}
 
-          <SettingsHeading
+          <SectionHeader
             label="Carry-over history"
             trailing={history.length > 0 ? 'Newest first' : undefined}
           />

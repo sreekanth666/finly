@@ -38,6 +38,9 @@ export type ManageScreenProps = {
   failure: string | null;
 };
 
+/* The card is padded 18 on the left and 8 on the right, for the menu button. */
+const ROW_DIVIDER = `${DIVIDER} mr-2.5`;
+
 /** The list behind Categories and Edit accounts: reorder, rename, archive. */
 export function ManageScreen({
   title,
@@ -91,7 +94,7 @@ export function ManageScreen({
           <View className={`overflow-hidden pr-2 pl-[18px] ${CARD}`}>
             {rows.map((item, index) => (
               <View key={item.id}>
-                {index > 0 && <View className={DIVIDER} />}
+                {index > 0 && <View className={ROW_DIVIDER} />}
                 <ManageRow
                   item={item}
                   isOpen={openId === item.id}
@@ -143,7 +146,7 @@ export function ManageScreen({
             <View className={`pr-2 pl-[18px] ${CARD}`}>
               {archived.map((item, index) => (
                 <View key={item.id}>
-                  {index > 0 && <View className={DIVIDER} />}
+                  {index > 0 && <View className={ROW_DIVIDER} />}
                   <View className="min-h-14 flex-row items-center gap-3.5">
                     <Icon icon={item.icon} color="muted" size={22} />
                     <View className="flex-1 py-1">

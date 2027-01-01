@@ -87,8 +87,6 @@ export function Sheet({
   const header = (
     <View className={roomy ? HEADER.roomy : HEADER.tight}>
       <View className="min-h-12 flex-row items-center gap-1">
-        {/* One column, so the subtitle sits right under the title rather than
-            under the buttons beside it. */}
         <View className="flex-1">
           <BottomSheet.Title
             className="type-title-sheet text-foreground"
@@ -96,9 +94,6 @@ export function Sheet({
             adjustsFontSizeToFit>
             {title}
           </BottomSheet.Title>
-          {subtitle !== undefined && (
-            <Typography className="type-body text-muted">{subtitle}</Typography>
-          )}
         </View>
         {headerTrailing}
         {action !== undefined && (
@@ -113,6 +108,11 @@ export function Sheet({
           <IconButton icon={X} label="Close" onPress={() => onOpenChange(false)} className="-mr-3" />
         )}
       </View>
+      {/* Under the row, so the buttons stay level with the title however long
+          this runs. Pulled up into the row's spare height below the title. */}
+      {subtitle !== undefined && (
+        <Typography className="type-body -mt-2 text-muted">{subtitle}</Typography>
+      )}
     </View>
   );
 

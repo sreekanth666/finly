@@ -51,6 +51,13 @@ export const UTILISATION_STATUSES: Record<UtilisationBand, UtilisationStatus> = 
     text: 'text-danger',
     label: 'Near limit',
   },
+  over: {
+    meter: 'danger',
+    icon: CircleAlert,
+    iconTone: 'danger',
+    text: 'text-danger',
+    label: 'Over limit',
+  },
 };
 
 export type CardUtilisationListProps = {
