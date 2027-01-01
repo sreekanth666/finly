@@ -52,10 +52,12 @@ export type DateSheetProps = {
   onSelect: (ms: number) => void;
   /** Days after this one are disabled. Defaults to today. */
   maxDate?: number;
+  /** Days before this one are disabled. Unset allows any. */
+  minDate?: number;
 };
 
 /** Pick a day from a Monday-first month grid. */
-export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: DateSheetProps) {
+export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate, minDate }: DateSheetProps) {
   /* Null shows the month of the chosen day. Cleared at each open rather than at
      close, so the month does not jump while the sheet slides away. */
   const [browsed, setBrowsed] = useState<PeriodKey | null>(null);
@@ -66,9 +68,11 @@ export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: Da
   }
 
   const latestDay = latestSelectableDay(maxDate);
+  const earliestDay = minDate === undefined ? -Infinity : startOfLocalDay(minDate);
   const chosenDay = startOfLocalDay(value);
   const period = browsed ?? periodOf(value);
   const { year, month } = parsePeriod(period);
+  const canGoBack = minDate === undefined || comparePeriods(period, periodOf(minDate)) > 0;
   const canGoForward = comparePeriods(period, periodOf(latestDay)) < 0;
 
   return (
@@ -82,6 +86,9 @@ export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: Da
           <IconButton
             icon={ChevronLeft}
             label="Previous month"
+            color={canGoBack ? 'foreground' : 'control-off'}
+            disabled={!canGoBack}
+            accessibilityState={{ disabled: !canGoBack }}
             onPress={() => setBrowsed(addPeriods(period, -1))}
           />
           <IconButton
@@ -113,15 +120,15 @@ export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: Da
 
               const start = new Date(year, month - 1, day).getTime();
               const isChosen = start === chosenDay;
-              const isFuture = start > latestDay;
+              const isOutside = start > latestDay || start < earliestDay;
 
               return (
                 <Pressable
                   key={column}
                   accessibilityRole="button"
-                  accessibilityLabel={`${day} ${formatPeriodMonth(period)}${isFuture ? ', not available' : ''}`}
-                  accessibilityState={{ selected: isChosen, disabled: isFuture }}
-                  disabled={isFuture}
+                  accessibilityLabel={`${day} ${formatPeriodMonth(period)}${isOutside ? ', not available' : ''}`}
+                  accessibilityState={{ selected: isChosen, disabled: isOutside }}
+                  disabled={isOutside}
                   onPress={() => {
                     onSelect(new Date(year, month - 1, day, 12).getTime());
                     onOpenChange(false);
@@ -131,7 +138,7 @@ export function DateSheet({ isOpen, onOpenChange, value, onSelect, maxDate }: Da
                     className={`type-day ${
                       isChosen
                         ? 'text-accent-foreground'
-                        : isFuture
+                        : isOutside
                           ? 'text-control-off'
                           : 'text-foreground'
                     }`}

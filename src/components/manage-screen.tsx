@@ -34,6 +34,8 @@ export type ManageScreenProps = {
   empty?: ReactNode;
   /** The add button or form under the card. */
   add?: ReactNode;
+  /** Room the add form needs under its field, to keep its button in view. */
+  focusClearance?: number;
   footnote: string;
   failure: string | null;
 };
@@ -54,6 +56,7 @@ export function ManageScreen({
   onSetArchived,
   empty,
   add,
+  focusClearance,
   footnote,
   failure,
 }: ManageScreenProps) {
@@ -86,6 +89,7 @@ export function ManageScreen({
       <FormScreen
         title={title}
         onClose={() => router.back()}
+        focusClearance={focusClearance}
         /* Deep bottom padding so the undo toast never covers the last row. */
         contentContainerClassName="gap-3.5 px-5 pt-3.5 pb-28">
         {error !== null ? (

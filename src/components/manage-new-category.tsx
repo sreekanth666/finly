@@ -14,6 +14,9 @@ import { Plus, X } from '@/components/icons';
 import { iconLabel, suggestIcon, type CategoryIconName } from '@/domain/category-icons';
 import { useCreateCategory } from '@/features/catalog/hooks';
 
+/** The gap, the "Add category" button and the card's edge, all below the field. */
+export const ADD_BUTTON_CLEARANCE = 84;
+
 /** The "New category" button, and the name-and-icon form it opens. */
 export function ManageNewCategory() {
   const create = useCreateCategory();
@@ -80,7 +83,7 @@ export function ManageNewCategory() {
           <Icon icon={iconFor(icon)} color={isPickerOpen ? 'accent-foreground' : 'link'} size={22} />
         </Pressable>
         {/* The form opens under a long list: focusing the field scrolls it
-            into view, clear of the keyboard. */}
+            into view, and its button with it: see ADD_BUTTON_CLEARANCE. */}
         <TextField
           autoFocus
           containerClassName="flex-1"

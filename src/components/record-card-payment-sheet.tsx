@@ -15,6 +15,7 @@ import type { AccountRow } from '@/db/schema';
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor, formatMinor, minorToEntry, type Minor } from '@/domain/money';
 import { formatDayLabel, formatPeriodMonth, periodOf, startOfLocalDay } from '@/domain/period';
+import { accountDetail } from '@/features/accounts/presentation';
 
 type DayChoice = 'today' | 'yesterday' | 'other';
 
@@ -177,7 +178,7 @@ export function RecordCardPaymentSheet({
   /* The card cannot pay itself; every other live account might have. */
   const fromOptions = accounts
     .filter((account) => !account.isArchived && account.id !== cardId)
-    .map(({ id, name }) => ({ id, name }));
+    .map((account) => ({ id: account.id, name: account.name, detail: accountDetail(account) }));
 
   const reset = () => {
     setEntry(EMPTY_ENTRY);
@@ -218,7 +219,24 @@ export function RecordCardPaymentSheet({
         onOpenChange={onOpenChange}
         title="Record payment"
         size="88%"
-        keyboardBehavior="extend">
+        keyboardBehavior="extend"
+        footer={
+          <Button
+            label={isSubmitting ? 'Saving…' : 'Record payment'}
+            isDisabled={!canRecord}
+            /* "Today" is the moment of saving, not of opening: the card may
+               have been anchored in between, and a payment stamped before
+               its anchor is never subtracted (D20). */
+            onPress={() =>
+              onRecord({
+                amountMinor,
+                paidAt: day === 'today' ? Date.now() : paidAt,
+                fromAccountId,
+                note,
+              })
+            }
+          />
+        }>
         <PaymentFields
           cardName={cardName}
           owedMinor={owedMinor}
@@ -233,21 +251,6 @@ export function RecordCardPaymentSheet({
           note={note}
           onNote={setNote}
           errorMessage={errorMessage}
-        />
-        <Button
-          label={isSubmitting ? 'Saving…' : 'Record payment'}
-          isDisabled={!canRecord}
-          /* "Today" is the moment of saving, not of opening: the card may
-             have been anchored in between, and a payment stamped before
-             its anchor is never subtracted (D20). */
-          onPress={() =>
-            onRecord({
-              amountMinor,
-              paidAt: day === 'today' ? Date.now() : paidAt,
-              fromAccountId,
-              note,
-            })
-          }
         />
       </Sheet>
 

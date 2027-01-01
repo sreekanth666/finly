@@ -1,4 +1,4 @@
-import { ManageNewCategory } from '@/components/manage-new-category';
+import { ADD_BUTTON_CLEARANCE, ManageNewCategory } from '@/components/manage-new-category';
 import { ManageScreen } from '@/components/manage-screen';
 import { iconFor } from '@/components/icon-registry';
 import {
@@ -38,6 +38,7 @@ export default function CategoriesSettingsScreen() {
       onReorder={(ids) => void reorder.run(ids)}
       onSetArchived={async (id, isArchived) => (await archive.run(id, isArchived)).ok}
       add={<ManageNewCategory />}
+      focusClearance={ADD_BUTTON_CLEARANCE}
       footnote="Archived categories stay on old expenses."
       failure={rename.errorMessage ?? reorder.errorMessage ?? archive.errorMessage}
     />
