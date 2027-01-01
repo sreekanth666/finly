@@ -161,6 +161,11 @@ Feb   available 5,000 − 800 = 4,200   spent 4,600   → over 400
 Mar   available 5,000 − 400 = 4,600
 ```
 
+**Showing it.** A figure shown as "of ₹X" is always `budget(P)`, the amount the
+user set, never `available(P)`, which reads as a budget they did not choose. The
+home-screen widget counts carry-over as already used:
+`(carryOver(P) + spent(P)) / budget(P)`.
+
 **Caching.** `carry_over_minor` is stored on the `budgets` row so the home screen
 never walks the full history. It is invalidated and recomputed forward whenever
 an expense, settlement or budget amount in period P or earlier changes.

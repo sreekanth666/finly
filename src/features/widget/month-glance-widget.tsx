@@ -15,7 +15,7 @@ import {
 import type { WidgetPalette, WidgetPalettes } from './palette';
 import type { WidgetState } from './read';
 
-import type { GlanceTone } from '@/domain/glance';
+import { lineWeights, type GlanceTone } from '@/domain/glance';
 import { deepLink } from '@/domain/deep-link';
 import { formatMinor, speakMinor } from '@/domain/money';
 import { formatPeriodMonth } from '@/domain/period';
@@ -109,7 +109,7 @@ export function MonthGlanceWidget({ state, palette }: Props) {
           caption={
             state.glance.percent === null
               ? 'Over budget'
-              : `${state.glance.percent}% of ${formatMinor(state.glance.available, { currency: state.currency, showFraction: false })}`
+              : `${state.glance.percent}% of ${formatMinor(state.glance.budget, { currency: state.currency, showFraction: false })}`
           }
           tone={state.glance.tone}
           palette={palette}
@@ -187,8 +187,9 @@ function AddButton({ palette }: { palette: WidgetPalette }) {
 
 /**
  * A thin line filled by flex weight rather than measured width, so it tracks
- * the widget through a resize without knowing how wide it is. A zero weight
- * means "no weight" to the renderer, so an empty or full line drops that half.
+ * the widget through a resize without knowing how wide it is. Weights must be
+ * whole numbers: the renderer drops any fraction. A zero weight means "no
+ * weight" to it, so an empty or full line drops that half.
  */
 function UsageLine({
   fill,
@@ -197,7 +198,7 @@ function UsageLine({
   palette,
 }: {
   fill: number;
-  /** '52% of the budget', beside the line. */
+  /** '52% of ₹15,000', beside the line. */
   caption: string;
   tone: GlanceTone;
   palette: WidgetPalette;
@@ -205,6 +206,7 @@ function UsageLine({
   /* White while there is room, amber once the budget is running out or over:
      red does not read on the green card. */
   const healthy = tone === 'healthy';
+  const { used, rest } = lineWeights(fill);
   const color: ColorProp = healthy ? palette.heroForeground : palette.heroAmber;
   const textColor: ColorProp = healthy ? palette.heroForeground : palette.heroAmberText;
 
@@ -219,17 +221,17 @@ function UsageLine({
           borderRadius: LINE_HEIGHT / 2,
         }}
       >
-        {fill > 0 && (
+        {used > 0 && (
           <FlexWidget
             style={{
-              flex: fill,
+              flex: used,
               height: LINE_HEIGHT,
               backgroundColor: color,
               borderRadius: LINE_HEIGHT / 2,
             }}
           />
         )}
-        {fill < 1 && <FlexWidget style={{ flex: 1 - fill, height: LINE_HEIGHT }} />}
+        {rest > 0 && <FlexWidget style={{ flex: rest, height: LINE_HEIGHT }} />}
       </FlexWidget>
       <TextWidget
         text={caption}
@@ -254,9 +256,11 @@ function describe(state: WidgetState): string {
     case 'glance': {
       const { glance, currency } = state;
       const spent = speakMinor(glance.spent, currency);
-      const available = speakMinor(glance.available, currency);
-      const used = glance.percent === null ? 'over budget' : `${glance.percent} percent used`;
-      return `Finly, ${formatPeriodMonth(state.period)}. Spent ${spent} of ${available}, ${used}.`;
+      const used =
+        glance.percent === null
+          ? 'Over budget'
+          : `${glance.percent} percent of ${speakMinor(glance.budget, currency)} used`;
+      return `Finly, ${formatPeriodMonth(state.period)}. Spent ${spent}. ${used}.`;
     }
   }
 }

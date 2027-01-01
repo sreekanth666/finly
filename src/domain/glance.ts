@@ -1,25 +1,26 @@
 /**
  * The month at a glance — what the home-screen widget shows.
  *
- * "Used" is measured against `available`, not the raw budget, so the widget
- * always agrees with the ring on the Balance screen: carry-over from an
- * overspent month shrinks both by the same amount (§4.4).
+ * "Used" is measured against the whole budget, the figure the user set, with
+ * carry-over from an overspent month counted as already used (§4.4). Measuring
+ * against what carry-over left would show a budget nobody chose. Either way,
+ * 100% is the point where nothing is left.
  *
  * The bands are card utilisation's, deliberately. Two amber thresholds that
  * disagree by a few percent would read as a bug.
  */
 
-import type { Minor } from './money';
+import { addMinor, clampMinorAtZero, type Minor } from './money';
 import { utilisationBand, type UtilisationBand } from './utilisation';
 
 export type GlanceTone = UtilisationBand | 'over';
 
 export type MonthGlance = {
   spent: Minor;
-  available: Minor;
+  budget: Minor;
   /**
-   * Whole percent of `available` spent, rounded down so the widget never says
-   * 100% before the budget is actually reached. Null when nothing is available
+   * Whole percent of `budget` used, rounded down so the widget never says
+   * 100% before the budget is actually reached. Null when there is no budget
    * to measure against and money still went out — there is no honest figure.
    */
   percent: number | null;
@@ -30,26 +31,46 @@ export type MonthGlance = {
 
 export function toMonthGlance({
   spent,
-  available,
+  budget,
+  carryOver,
 }: {
   spent: Minor;
-  available: Minor;
+  budget: Minor;
+  carryOver: Minor;
 }): MonthGlance {
-  if (available <= 0) {
+  if (budget <= 0) {
     return spent > 0
-      ? { spent, available, percent: null, fill: 1, tone: 'over' }
-      : { spent, available, percent: 0, fill: 0, tone: 'healthy' };
+      ? { spent, budget, percent: null, fill: 1, tone: 'over' }
+      : { spent, budget, percent: 0, fill: 0, tone: 'healthy' };
   }
 
-  const used = Math.max(0, spent) / available;
+  const used = addMinor(carryOver, clampMinorAtZero(spent));
+  const ratio = used / budget;
 
   return {
     spent,
-    available,
+    budget,
     /* Integer arithmetic before the divide: `0.29 * 100` is 28.999…, and a floor
        of that shows one point less than was spent. */
-    percent: Math.floor((Math.max(0, spent) * 100) / available),
-    fill: Math.min(1, used),
-    tone: spent > available ? 'over' : utilisationBand(used),
+    percent: Math.floor((used * 100) / budget),
+    fill: Math.min(1, ratio),
+    tone: used > budget ? 'over' : utilisationBand(ratio),
   };
+}
+
+const LINE_PARTS = 1000;
+
+/**
+ * The line's two halves as whole-number weights. The widget renderer reads a
+ * weight as an integer, so 0.2 and 0.8 both arrive as 0 and the line looks the
+ * same at every percentage. Neither half rounds away while it stands for money.
+ */
+export function lineWeights(fill: number): { used: number; rest: number } {
+  const used =
+    fill <= 0
+      ? 0
+      : fill >= 1
+        ? LINE_PARTS
+        : Math.min(LINE_PARTS - 1, Math.max(1, Math.round(fill * LINE_PARTS)));
+  return { used, rest: LINE_PARTS - used };
 }
