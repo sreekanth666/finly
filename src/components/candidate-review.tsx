@@ -14,7 +14,7 @@ import { ToggleRow } from './toggle';
 import type { CandidateDetail } from '@/db/repositories/captures';
 import type { AccountRow, CategoryRow } from '@/db/schema';
 import { useSubmitOnce } from '@/db/use-action';
-import { formatMinor, getActiveCurrency, minorToEntry } from '@/domain/money';
+import { getActiveCurrency, minorToEntry } from '@/domain/money';
 import { formatDayLabel } from '@/domain/period';
 import type { Rule } from '@/domain/rules';
 import { doubtSentence, labelOf, sourceAppName } from '@/domain/txn-detect';
@@ -24,7 +24,7 @@ import {
   useResolveCandidate,
   useSeparateDuplicate,
 } from '@/features/capture/hooks';
-import { candidateNotes } from '@/features/capture/presentation';
+import { candidateNotes, sentenceAmount } from '@/features/capture/presentation';
 
 export type CandidateReviewProps = {
   /** `modelDoubt`: the model, not a rule, put it in Maybe (D21). */
@@ -94,7 +94,7 @@ export function CandidateReview({
     });
     if (!outcome.ok) return false;
     const category = categories.find((entry) => entry.id === draft.categoryId);
-    const amount = formatMinor(draft.amountMinor);
+    const amount = sentenceAmount(draft.amountMinor);
     const added = category ? `${amount} is in ${category.name}.` : `${amount} was added.`;
     const willRemember = rememberCategory && category !== undefined && payee !== null;
     onDone({
@@ -155,7 +155,7 @@ export function CandidateReview({
               <Icon icon={Link2} color="link" size={16} />
             </View>
             <Typography className="type-body-sm flex-1">
-              {`Is this “${expense.item}”, ${formatMinor(expense.amountMinor)} on ${formatDayLabel(expense.occurredAt)}, which you already added?`}
+              {`Is this “${expense.item}”, ${sentenceAmount(expense.amountMinor)} on ${formatDayLabel(expense.occurredAt)}, which you already added?`}
             </Typography>
           </View>
           <View className="flex-row flex-wrap gap-2">

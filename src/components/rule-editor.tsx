@@ -30,6 +30,7 @@ import {
   type RuleAction,
   type RuleCondition,
 } from '@/domain/rules';
+import { accountDetail } from '@/features/accounts/presentation';
 import { useCreateCategory } from '@/features/catalog/hooks';
 import { FIELD_OPTIONS, OPERATOR_LABELS, OPERATOR_OPTIONS } from '@/features/rules/presentation';
 import { useAppColor } from '@/theme';
@@ -492,7 +493,9 @@ export function RuleEditor({
         onOpenChange={closePicker}
         accounts={[
           { id: NO_CHOICE, name: 'Any account', detail: 'The rule leaves the account alone' },
-          ...allAccounts.filter((row) => !row.isArchived).map(({ id, name }) => ({ id, name })),
+          ...allAccounts
+            .filter((row) => !row.isArchived)
+            .map((row) => ({ id: row.id, name: row.name, detail: accountDetail(row) })),
         ]}
         selectedId={draft.accountId ?? NO_CHOICE}
         onSelect={(id) => set('accountId', id === NO_CHOICE ? null : id)}

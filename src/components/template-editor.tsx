@@ -289,7 +289,11 @@ export function TemplateEditor({ sample, onClose }: TemplateEditorProps) {
           <TextField
             placeholder="Paste a message from your bank, card or payment app"
             value={pasted}
-            onChangeText={setPasted}
+            onChangeText={(next) => {
+              setPasted(next);
+              /* Tags are word positions, so they mean nothing in other text. */
+              setTags([]);
+            }}
             multiline
             numberOfLines={6}
             autoFocus

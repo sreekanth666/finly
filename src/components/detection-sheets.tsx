@@ -1,6 +1,6 @@
 import { Typography } from 'heroui-native';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 
 import { Button } from './button';
 import { ChipWrap } from './chip';
@@ -135,11 +135,14 @@ export function DetectionNotifySheet({
   isDisabled,
   onValueChange,
   failure,
+  isBlocked,
 }: Frame & {
   value: boolean;
   isDisabled: boolean;
   onValueChange: (next: boolean) => void;
   failure: string | null;
+  /** Android refuses notifications, so none can be shown. */
+  isBlocked: boolean;
 }) {
   return (
     <Sheet isOpen={isOpen} onOpenChange={onOpenChange} title="While Finly is closed" size="45%">
@@ -152,6 +155,14 @@ export function DetectionNotifySheet({
           onValueChange={onValueChange}
         />
       </GroupCard>
+      {isBlocked && (
+        <View className="gap-3.5 rounded-3xl bg-amber px-5 pb-5 pt-[18px]">
+          <Typography type="body" className="text-amber-foreground">
+            Notifications are turned off for Finly. Allow them in your phone’s settings, then come back here.
+          </Typography>
+          <Button label="Open settings" tone="amber" onPress={() => void Linking.openSettings()} />
+        </View>
+      )}
       <Failure message={failure} />
     </Sheet>
   );

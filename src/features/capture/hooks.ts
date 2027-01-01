@@ -188,7 +188,9 @@ export function useLinkCandidate() {
 }
 
 export function useSettleCandidate() {
-  return useAction((id: string, expenseId: string) => settleCandidate(id, expenseId));
+  return useAction((id: string, expenseId: string, typedMinor?: Minor) =>
+    settleCandidate(id, expenseId, typedMinor),
+  );
 }
 
 export function useRecordCardPayment() {

@@ -18,8 +18,9 @@ import { SafeAreaView } from '@/components/safe-area-view';
 import { ScreenHeader } from '@/components/screen-header';
 import { UndoToast } from '@/components/undo-toast';
 import type { CandidateSummary } from '@/db/repositories/captures';
-import { formatMinor, getActiveCurrency } from '@/domain/money';
+import { getActiveCurrency } from '@/domain/money';
 import { formatClock, formatDayLabel } from '@/domain/period';
+import { plural } from '@/domain/plural';
 import { batchPrompt, INBOX_SECTIONS, splitForAdd, type BatchPrompt, type InboxSection } from '@/domain/txn-detect';
 import { accountDetail } from '@/features/accounts/presentation';
 import {
@@ -42,6 +43,7 @@ import {
   originLine,
   SECTION_HINTS,
   SECTION_TITLES,
+  sentenceAmount,
 } from '@/features/capture/presentation';
 import { useAccounts, useCategories, useCategoriesByUse } from '@/features/catalog/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
@@ -301,7 +303,7 @@ export default function InboxScreen() {
     const filing = [categoryName, accountName].filter(Boolean).join(', ');
     const detail =
       candidate.sameAs !== null
-        ? `Same as ${candidate.sameAs.item}, ${formatMinor(candidate.sameAs.amountMinor)}?`
+        ? `Same as ${candidate.sameAs.item}, ${sentenceAmount(candidate.sameAs.amountMinor)}?`
         : filing || when;
     const caption = [
       kindLabel(candidate.kind),
@@ -435,7 +437,7 @@ export default function InboxScreen() {
                       tone="text"
                       size="sm"
                       isDisabled={dismissMany.isPending}
-                      accessibilityLabel={`Discard all ${visible.length} items waiting for review`}
+                      accessibilityLabel={`Discard all ${plural(visible.length, 'item', 'items')} waiting for review`}
                       onPress={() => discard(visible, 'discard')}
                     />
                   </View>
@@ -458,7 +460,7 @@ export default function InboxScreen() {
                         size="sm"
                         className="self-start"
                         isDisabled={dismissMany.isPending}
-                        accessibilityLabel={`Discard all ${section.total} ignored messages`}
+                        accessibilityLabel={`Discard all ${plural(section.total, 'ignored message', 'ignored messages')}`}
                         onPress={() => discard(filtered, 'discard_filtered')}
                       />
                     )}
