@@ -16,6 +16,7 @@ import {
 } from '@/components/icons';
 import type { Href } from 'expo-router';
 import { View } from 'react-native';
+import { ScopedTheme, useUniwind } from 'uniwind';
 
 import { AddButton, TabBar, TabItem } from '@/components/tab-bar';
 import { useNavigateOnce } from '@/features/navigation/hooks';
@@ -90,11 +91,18 @@ const renderTab = ({ name, href, label, icon }: TabDefinition) => (
 export default function TabsLayout() {
   /* One push per press: the button stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
+  /*
+   * A frozen tab is unsubscribed from theme changes, so one made while it was
+   * hidden would never reach it. Context does reach it, on the way back in.
+   */
+  const { theme } = useUniwind();
 
   return (
     <View className="flex-1 bg-background">
       <Tabs style={{ flex: 1 }} options={TAB_OPTIONS}>
-        <TabSlot />
+        <ScopedTheme theme={theme}>
+          <TabSlot />
+        </ScopedTheme>
         <TabList asChild>
           <TabBar>
             {renderTab(HOME)}
