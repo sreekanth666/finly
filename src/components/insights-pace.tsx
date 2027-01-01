@@ -20,8 +20,9 @@ const SIDES = 80;
 const HEIGHT = 118;
 const BASELINE = 113;
 const RISE = 100;
-/** Room at both ends for the line caps and the end dot. */
-const LEFT = 2;
+/** Room at both ends for the line caps and the end dot, whose radius is 5.5:
+ * on day 1 the dot sits at the left edge. */
+const LEFT = 6;
 const RIGHT = 6;
 
 /**
@@ -31,7 +32,7 @@ const RIGHT = 6;
  */
 export function InsightsPace({ top }: { top: InsightsTop }) {
   const { width: windowWidth } = useWindowDimensions();
-  const [link, earlier, baseline] = useAppColor(['link', 'field-border', 'border']);
+  const [link, earlier, baseline] = useAppColor(['link', 'control-off', 'border']);
   const width = Math.max(windowWidth - SIDES, 1);
 
   const { curve, isCurrent, spentMinor, previousSpentMinor } = top;

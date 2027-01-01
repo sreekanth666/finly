@@ -6,16 +6,16 @@ import { GroupCard } from '@/components/group-card';
 import { useExports } from '@/components/settings-backup';
 import { SettingsRow } from '@/components/settings-row';
 import { SettingsScreenFrame } from '@/components/settings-screen';
+import { getCurrency } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
 import type { BackupState } from '@/domain/export-status';
+import { setActiveCurrency } from '@/domain/money';
 import { formatDayLabel } from '@/domain/period';
-import { restoreBackup, validateBackup } from '@/features/data-transfer/backup';
+import { plural } from '@/domain/plural';
+import { parseBackup, restoreBackup } from '@/features/data-transfer/backup';
 import { pickBackupFile } from '@/features/data-transfer/files';
 import { useBackupStatus } from '@/features/data-transfer/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
-
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
 
 const TITLES: Record<BackupState, string> = {
   never: 'Keep a copy in case you lose this phone',
@@ -51,10 +51,11 @@ export default function DataTransferScreen() {
     const picked = await pickBackupFile();
     if (picked === null) return null;
 
-    const restored = validateBackup(JSON.parse(picked.content) as unknown);
-    const summary = await restoreBackup(restored);
+    const summary = await restoreBackup(parseBackup(picked.content));
+    /* The backup carries its own currency. */
+    setActiveCurrency(getCurrency());
     setNotice(
-      `Restored ${summary.expenses} expenses, ${summary.accounts} accounts and ${summary.rules} rules.`,
+      `Restored ${plural(summary.expenses, 'expense', 'expenses')}, ${plural(summary.accounts, 'account', 'accounts')} and ${plural(summary.rules, 'rule', 'rules')}.`,
     );
     return summary;
   });

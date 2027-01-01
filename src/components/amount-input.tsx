@@ -1,5 +1,5 @@
 import { Typography, useBottomSheetAwareHandlers } from 'heroui-native';
-import { useImperativeHandle, useRef, type Ref } from 'react';
+import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { TextInput, useWindowDimensions, View, type TextInputProps } from 'react-native';
 
 import { acceptEntry } from '@/domain/amount-entry';
@@ -56,6 +56,11 @@ export type AmountInputProps = {
  * The field shows plain digits while typing. Regrouping "124050" into
  * "1,24,050" under the caret makes the caret jump on Android — grouping is for
  * everywhere the amount is read, not the one place it is written.
+ *
+ * A key `acceptEntry` turns down has already widened the native field, and
+ * putting the old text back does not measure it again, which left the figure
+ * off centre. Native moves the caret once the old text is back, so that event
+ * changes a prop: any prop change has the field measured afresh.
  */
 export function AmountInput({
   value,
@@ -84,6 +89,10 @@ export function AmountInput({
   const inputRef = useRef<TextInput>(null);
   useImperativeHandle(ref, () => inputRef.current as TextInput, []);
 
+  /* Whether the last key was turned down, in whole or in part. */
+  const isCorrected = useRef(false);
+  const [corrections, setCorrections] = useState(0);
+
   return (
     <View className="flex-row items-center justify-center">
       <Typography
@@ -98,7 +107,15 @@ export function AmountInput({
         style={[INPUT_STYLE, figure]}
         maxFontSizeMultiplier={MAX_SCALE}
         value={value}
-        onChangeText={(typed) => onChangeValue(acceptEntry(value, typed))}
+        nativeID={`amount-${corrections}`}
+        onChangeText={(typed) => {
+          const next = acceptEntry(value, typed);
+          isCorrected.current = next !== typed;
+          onChangeValue(next);
+        }}
+        onSelectionChange={() => {
+          if (isCorrected.current) setCorrections((count) => count + 1);
+        }}
         placeholder="0"
         placeholderTextColorClassName="accent-muted"
         selectionColorClassName="accent-accent"

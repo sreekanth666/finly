@@ -15,9 +15,6 @@ import { useAction } from '@/db/use-action';
 import { formatPeriodLong } from '@/domain/period';
 import { useProfileName, useProfileSummary } from '@/features/profile/hooks';
 
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
-
 /**
  * Who the app thinks it is talking to.
  *
@@ -100,11 +97,7 @@ export default function ProfileScreen() {
       <GroupCard>
         <SettingsRow
           label="Expenses logged"
-          value={
-            summary.data === undefined
-              ? '—'
-              : plural(summary.data.expenseCount, 'expense', 'expenses')
-          }
+          value={summary.data === undefined ? '—' : String(summary.data.expenseCount)}
         />
         <SettingsRow label="Spending in" value={summary.data?.currency.code ?? '—'} />
       </GroupCard>

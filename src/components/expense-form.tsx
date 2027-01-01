@@ -111,6 +111,9 @@ const TOP_CATEGORIES = 5;
 
 const MS_PER_DAY = 86_400_000;
 
+/** The row that leaves "paid from" unanswered; no account has an empty id. */
+const NOT_SET = { id: '', name: 'Not set' };
+
 /** Which chip a stored instant corresponds to, so editing opens on the right one. */
 function dayChoiceOf(occurredAt: number, now: number): DayChoice {
   const day = startOfLocalDay(occurredAt);
@@ -302,7 +305,12 @@ export function ExpenseForm({
 
     if (ruleId !== null) onRuleApplied?.(ruleId);
 
-    setOverridden({ category: false, account: activeAccountId !== null, counts: false });
+    /* A "Not set" the user chose is kept too, or a rule would fill it again. */
+    setOverridden({
+      category: false,
+      account: overridden.account || activeAccountId !== null,
+      counts: false,
+    });
     if (activeAccountId) setAccountId(activeAccountId);
 
     setEntry(EMPTY_ENTRY);
@@ -446,7 +454,7 @@ export function ExpenseForm({
                   key={suggestion}
                   label={suggestion}
                   tone="surface"
-                  compact
+                  size="sm"
                   accessibilityLabel={`Use ${suggestion}`}
                   onPress={() => setItem(suggestion)}
                 />
@@ -557,10 +565,10 @@ export function ExpenseForm({
       <AccountSheet
         isOpen={openSheet === 'account'}
         onOpenChange={(open) => setOpenSheet(open ? 'account' : null)}
-        accounts={accountItems}
-        selectedId={activeAccountId}
+        accounts={[NOT_SET, ...accountItems]}
+        selectedId={activeAccountId ?? NOT_SET.id}
         onSelect={(id) => {
-          setAccountId(id);
+          setAccountId(id === NOT_SET.id ? null : id);
           setOverridden((current) => ({ ...current, account: true }));
         }}
       />

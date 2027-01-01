@@ -99,7 +99,11 @@ const PAIRS: Pair[] = [
 ];
 
 /*
- * Pairs the design itself draws under AA. The colours are the design's, so they
+ * The field border is soft on purpose: at 3:1 it was the loudest line on a form.
+ * A field is still told apart by its fill, its placeholder and, while focused,
+ * a border in the link colour.
+ *
+ * The rest are pairs the design itself draws under AA. The colours are the design's, so they
  * are recorded here at their measured ratio rather than changed: a later edit
  * to either colour moves the number and has to be looked at.
  */
@@ -108,8 +112,14 @@ const EXCEPTIONS: Record<Theme, Record<string, number>> = {
     'accent-foreground on swatch-warning': 2.91,
     'swatch-warning on background': 2.6,
     'bar-past on surface': 2.21,
+    'field-border on background': 1.41,
+    'field-border on surface': 1.59,
+    'field-border on overlay': 1.41,
   },
   dark: {
+    'field-border on background': 2.07,
+    'field-border on surface': 1.79,
+    'field-border on overlay': 1.91,
     'accent-foreground on swatch-warning': 2.91,
   },
 };

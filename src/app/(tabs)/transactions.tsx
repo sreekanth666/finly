@@ -24,10 +24,11 @@ import { softDeleteExpense } from '@/db/repositories/expenses';
 import type { ExpenseListItem } from '@/db/repositories/expenses';
 import { useAction } from '@/db/use-action';
 import { feedRowOffsets, flattenGroups, type FeedRow } from '@/domain/feed';
-import { addPeriods, isPeriodKey, periodsBetween } from '@/domain/period';
+import { comparePeriods, isPeriodKey } from '@/domain/period';
 import { isBudgetScope } from '@/domain/spend';
 import { useReviewSummary } from '@/features/capture/hooks';
 import { useAccounts, useCategories, useCategoriesByUse } from '@/features/catalog/hooks';
+import { accountLabels } from '@/features/expenses/account-labels';
 import { offerExpenseUndo } from '@/features/expenses/delete-undo';
 import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
@@ -42,7 +43,7 @@ const HEADER_HEIGHT = 40;
 const MAX_SCALE = 1.3;
 
 const NO_FILTERS: FilterValues = {
-  monthsBack: null,
+  period: null,
   categoryId: null,
   accountId: null,
   budgetScope: null,
@@ -57,7 +58,7 @@ export default function TransactionsScreen() {
 
   const [search, setSearch] = useState('');
   const [values, setValues] = useState<FilterValues>(NO_FILTERS);
-  const { monthsBack, categoryId, accountId, budgetScope } = values;
+  const { period, categoryId, accountId, budgetScope } = values;
   /* The part stays put while the sheet closes, so its content doesn't jump. */
   const [sheet, setSheet] = useState<{ isOpen: boolean; part: FilterPart }>({
     isOpen: false,
@@ -90,11 +91,13 @@ export default function TransactionsScreen() {
   if (requestedAt !== undefined && requestedAt !== appliedAt) {
     const scope = firstParam(params.scope);
     const requestedPeriod = firstParam(params.period);
-    /* Empty for a month that has not happened yet, which leaves -1. */
-    const back =
-      requestedPeriod !== undefined && isPeriodKey(requestedPeriod)
-        ? periodsBetween(requestedPeriod, thisPeriod).length - 1
-        : -1;
+    /* A month that has not happened yet is ignored, like a malformed one. */
+    const month =
+      requestedPeriod !== undefined &&
+      isPeriodKey(requestedPeriod) &&
+      comparePeriods(requestedPeriod, thisPeriod) <= 0
+        ? requestedPeriod
+        : null;
 
     setAppliedAt(requestedAt);
     setSearch('');
@@ -102,7 +105,7 @@ export default function TransactionsScreen() {
     /* An id that names no account or category simply matches nothing, which the
        empty state already explains with a way out. */
     setValues({
-      monthsBack: back >= 0 ? back : null,
+      period: month,
       categoryId: firstParam(params.category) ?? null,
       accountId: firstParam(params.account) ?? null,
       budgetScope: isBudgetScope(scope) ? scope : null,
@@ -122,11 +125,9 @@ export default function TransactionsScreen() {
   /* The same read as Home's card, so the two never show different numbers. */
   const waiting = useReviewSummary().data?.count ?? 0;
 
-  const period = monthsBack === null ? undefined : addPeriods(thisPeriod, -monthsBack);
-
   const feed = useExpenseFeed(
     {
-      period,
+      period: period ?? undefined,
       categoryIds: categoryId === null ? undefined : [categoryId],
       accountIds: accountId === null ? undefined : [accountId],
       search: deferredSearch,
@@ -161,7 +162,13 @@ export default function TransactionsScreen() {
     ...(categories.data ?? []).filter((category) => category.isArchived),
   ];
   const categoryName = categories.data?.find((category) => category.id === categoryId)?.name;
-  const accountName = accounts.data?.find((account) => account.id === accountId)?.name;
+  /* As the filter sheet names it, so two of one name are told apart here too. */
+  const accountName =
+    accountId === null
+      ? undefined
+      : accountLabels(
+          (accounts.data ?? []).filter((account) => !account.isArchived || account.id === accountId),
+        ).get(accountId);
   /* Nothing to choose between until an account exists. */
   const hasAccounts =
     accountId !== null || (accounts.data ?? []).some((account) => !account.isArchived);
@@ -184,6 +191,11 @@ export default function TransactionsScreen() {
           .filter(Boolean)
           .join(', ');
 
+  /* The chips fill the row until a choice lengthens one. After that they keep
+     their own width, so one that wraps does not stretch across a whole line. */
+  const chipFit =
+    period !== null || categoryId !== null || accountId !== null ? 'grow-0' : undefined;
+
   return (
     <SafeAreaView className="flex-1 bg-background" edges={['top']}>
       {/* The header, search and filters sit outside the list so they stay
@@ -196,11 +208,12 @@ export default function TransactionsScreen() {
         {/* Wraps rather than truncating the labels on a narrow or large-text phone. */}
         <View className="flex-row flex-wrap gap-2">
           <DropdownChip
-            label={monthsBack === null ? 'Month' : monthLabel(monthsBack)}
+            label={period === null ? 'Month' : monthLabel(period)}
             accessibilityLabel={
-              monthsBack === null ? 'Filter by month' : `Month: ${monthLabel(monthsBack)}`
+              period === null ? 'Filter by month' : `Month: ${monthLabel(period)}`
             }
-            active={monthsBack !== null}
+            active={period !== null}
+            className={chipFit}
             onPress={() => openSheet('month')}
           />
           <DropdownChip
@@ -209,6 +222,7 @@ export default function TransactionsScreen() {
               categoryId === null ? 'Filter by category' : `Category: ${categoryName ?? 'unknown'}`
             }
             active={categoryId !== null}
+            className={chipFit}
             onPress={() => openSheet('category')}
           />
           {hasAccounts && (
@@ -218,6 +232,7 @@ export default function TransactionsScreen() {
                 accountId === null ? 'Filter by account' : `Account: ${accountName ?? 'unknown'}`
               }
               active={accountId !== null}
+              className={chipFit}
               onPress={() => openSheet('account')}
             />
           )}
@@ -255,94 +270,100 @@ export default function TransactionsScreen() {
           <ErrorState error={feed.error} onRetry={feed.refetch} />
         </View>
       ) : (
-        <FlatList
-          className="flex-1"
-          /* Without these, tapping a result while the search keyboard is up is
-             spent dismissing the keyboard and the row never opens — the two-tap
-             select. `on-drag` keeps scrolling the list feeling like scrolling. */
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          data={rows}
-          keyExtractor={(row) => row.key}
-          renderItem={({ item }) =>
-            item.type === 'header' ? (
-              <View
-                style={{ height: HEADER_HEIGHT }}
-                className="flex-row items-end justify-between gap-3 px-5 pb-1.5">
-                <Typography
-                  accessibilityRole="header"
-                  type="body-sm"
-                  weight="semibold"
-                  className="shrink text-muted"
-                  numberOfLines={1}
-                  maxFontSizeMultiplier={MAX_SCALE}>
-                  {item.label}
-                </Typography>
-                <Amount
-                  value={item.totalMinor}
-                  className="type-body-sm text-muted"
-                  fractionClassName="type-body-sm"
-                  showFraction="auto"
-                  maxFontSizeMultiplier={MAX_SCALE}
-                />
-              </View>
-            ) : (
-              <SwipeToDelete
-                accessibilityLabel={item.item.item}
-                first={item.isFirst}
-                last={item.isLast}
-                onDelete={async () => {
-                  const outcome = await remove.run(item.item.id);
-                  /* Offer the undo only once the delete actually landed —
-                     otherwise a failed write leaves an Undo for something that
-                     was never deleted. */
-                  if (outcome.ok) offerExpenseUndo({ id: item.item.id, item: item.item.item });
-                }}>
-                <TransactionRow
-                  expense={item.item}
-                  meta="none"
+        <View className="flex-1">
+          <FlatList
+            className="flex-1"
+            /* Without these, tapping a result while the search keyboard is up is
+               spent dismissing the keyboard and the row never opens — the two-tap
+               select. `on-drag` keeps scrolling the list feeling like scrolling. */
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            data={rows}
+            keyExtractor={(row) => row.key}
+            renderItem={({ item }) =>
+              item.type === 'header' ? (
+                <View
+                  style={{ height: HEADER_HEIGHT }}
+                  className="flex-row items-end justify-between gap-3 px-5 pb-1.5">
+                  <Typography
+                    accessibilityRole="header"
+                    type="body-sm"
+                    weight="semibold"
+                    className="shrink text-muted"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={MAX_SCALE}>
+                    {item.label}
+                  </Typography>
+                  <Amount
+                    value={item.totalMinor}
+                    className="type-body-sm text-muted"
+                    fractionClassName="type-body-sm"
+                    showFraction="auto"
+                    maxFontSizeMultiplier={MAX_SCALE}
+                  />
+                </View>
+              ) : (
+                <SwipeToDelete
+                  accessibilityLabel={item.item.item}
                   first={item.isFirst}
                   last={item.isLast}
-                  onPress={() => navigate(`/expense/${item.item.id}`)}
+                  onDelete={async () => {
+                    const outcome = await remove.run(item.item.id);
+                    /* Offer the undo only once the delete actually landed —
+                       otherwise a failed write leaves an Undo for something that
+                       was never deleted. */
+                    if (outcome.ok) offerExpenseUndo({ id: item.item.id, item: item.item.item });
+                  }}>
+                  <TransactionRow
+                    expense={item.item}
+                    meta="none"
+                    first={item.isFirst}
+                    last={item.isLast}
+                    onPress={() => navigate(`/expense/${item.item.id}`)}
+                  />
+                </SwipeToDelete>
+              )
+            }
+            /* Uniform row heights are the whole reason the feed is flattened: a
+               variable-height day group cannot supply this, and without it a fast
+               scroll leaves blank space behind. */
+            getItemLayout={(_, index) => {
+              const offset = offsets[index] ?? 0;
+              return { length: (offsets[index + 1] ?? offset) - offset, offset, index };
+            }}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            removeClippedSubviews
+            onEndReachedThreshold={0.6}
+            onEndReached={() => {
+              if (feed.data?.hasMore === true) setLimit((current) => current + PAGE_SIZE);
+            }}
+            contentContainerClassName="px-5 pb-6"
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              feed.data === undefined ? null : isFiltered ? (
+                <EmptyState
+                  icon={Search}
+                  title="Nothing matches"
+                  description="No expenses match this filter. Try widening it."
+                  action={{ label: 'Clear filters', onPress: clearFilters }}
                 />
-              </SwipeToDelete>
-            )
-          }
-          /* Uniform row heights are the whole reason the feed is flattened: a
-             variable-height day group cannot supply this, and without it a fast
-             scroll leaves blank space behind. */
-          getItemLayout={(_, index) => {
-            const offset = offsets[index] ?? 0;
-            return { length: (offsets[index + 1] ?? offset) - offset, offset, index };
-          }}
-          initialNumToRender={12}
-          maxToRenderPerBatch={10}
-          windowSize={7}
-          removeClippedSubviews
-          onEndReachedThreshold={0.6}
-          onEndReached={() => {
-            if (feed.data?.hasMore === true) setLimit((current) => current + PAGE_SIZE);
-          }}
-          contentContainerClassName="px-5 pb-6"
-          showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            feed.data === undefined ? null : isFiltered ? (
-              <EmptyState
-                icon={Search}
-                title="Nothing matches"
-                description="No expenses match this filter. Try widening it."
-                action={{ label: 'Clear filters', onPress: clearFilters }}
-              />
-            ) : (
-              <EmptyState
-                icon={Receipt}
-                title="No expenses yet"
-                description="Add one by hand, or bring your history across from a spreadsheet in Settings."
-                action={{ label: 'Add expense', icon: Plus, onPress: () => navigate('/expense/new') }}
-              />
-            )
-          }
-        />
+              ) : (
+                <EmptyState
+                  icon={Receipt}
+                  title="No expenses yet"
+                  description="Add one by hand, or bring your history across from a spreadsheet in Settings."
+                  action={{ label: 'Add expense', icon: Plus, onPress: () => navigate('/expense/new') }}
+                />
+              )
+            }
+          />
+          {/* Stops scrolled cards 8 short of the chips. Laid over the list rather
+              than spacing it: at rest it only covers the gap above the first day,
+              and the list's row offsets stay as measured. */}
+          <View pointerEvents="none" className="absolute inset-x-0 top-0 h-2 bg-background" />
+        </View>
       )}
 
       <TransactionFilters

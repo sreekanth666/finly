@@ -700,17 +700,33 @@ export function linkCandidateToExpense(id: string, expenseId: string, database: 
   }, database);
 }
 
-/** Money in, recorded as money back against an expense (D1). */
-export function settleCandidate(id: string, expenseId: string, database: DbLike = db): string {
+/**
+ * What an alert's figure is worth here. One in another currency is not: saved as
+ * it stands, USD 12.99 would become ₹12.99.
+ */
+function readAmount(row: DetectedTransactionRow): Minor | null {
+  const { code } = getActiveCurrency();
+  if (row.currency !== null && row.currency !== code && row.amountMinor !== null) {
+    throw new ValidationError('amount', `This alert is in ${row.currency}. Enter the amount in ${code}.`);
+  }
+  return row.amountMinor;
+}
+
+/**
+ * Money in, recorded as money back against an expense (D1). `typedMinor` stands
+ * in for what was read, and is required for an alert in another currency.
+ */
+export function settleCandidate(id: string, expenseId: string, typedMinor?: Minor, database: DbLike = db): string {
   return writeTransaction((tx) => {
     const row = requireCandidate(id, tx);
-    if (row.direction !== 'credit' || row.amountMinor === null) {
+    const amountMinor = typedMinor ?? readAmount(row);
+    if (row.direction !== 'credit' || amountMinor === null) {
       throw new ValidationError('amount', 'Only money received can be settled against an expense.');
     }
     const settlementId = addSettlement(
       {
         expenseId,
-        amountMinor: row.amountMinor,
+        amountMinor,
         settledAt: row.occurredAt,
         accountId: row.suggestedAccountId,
         note: row.kind === 'refund' ? row.item : `From ${row.item}`,
@@ -729,7 +745,7 @@ export function settleCandidate(id: string, expenseId: string, database: DbLike 
 export type CardPaymentDecision = {
   cardId: string;
   fromAccountId: string | null;
-  /** Overrides what was read, for an alert whose amount was misread. */
+  /** Overrides what was read: a misread amount, or one in another currency. */
   amountMinor?: Minor;
 };
 
@@ -748,7 +764,7 @@ export function recordCandidateAsCardPayment(
 ): { paymentId: string; isNew: boolean } {
   return writeTransaction((tx) => {
     const row = requireCandidate(id, tx);
-    const amountMinor = decision.amountMinor ?? row.amountMinor;
+    const amountMinor = decision.amountMinor ?? readAmount(row);
     if (amountMinor === null) {
       throw new ValidationError('amount', 'Enter the amount paid.');
     }

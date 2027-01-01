@@ -39,15 +39,14 @@ export default function HomeScreen() {
   const history = useBudgetHistory();
   const notice = useCarryOverNotice();
 
-  /* Which month is on screen, as an offset from the newest rather than an index,
-     so it survives the history growing underneath it. */
-  const [monthsBack, setMonthsBack] = useState(0);
+  /* Null is "the newest month", so it rolls over while the app is open. A picked
+     month is held by name, so a rollover doesn't move it. */
+  const [picked, setPicked] = useState<PeriodKey | null>(null);
 
   const thisPeriod = useCurrentPeriod();
 
   const periods = history.data ?? [];
-  const index = Math.max(0, periods.length - 1 - monthsBack);
-  const periodKey = periods[index]?.period ?? thisPeriod;
+  const periodKey = picked ?? periods[periods.length - 1]?.period ?? thisPeriod;
 
   const summary = useBudgetSummary(periodKey);
   const recent = useExpenseFeed({ period: periodKey }, RECENT_COUNT);
@@ -70,10 +69,7 @@ export default function HomeScreen() {
   const month = isThisYear ? formatPeriodMonth(periodKey) : formatPeriodLong(periodKey);
   const changedPeriods = notice.data?.periods ?? [];
 
-  const selectPeriod = (key: PeriodKey) => {
-    const position = periods.findIndex((candidate) => candidate.period === key);
-    if (position >= 0) setMonthsBack(periods.length - 1 - position);
-  };
+  const selectPeriod = (key: PeriodKey) => setPicked(key === thisPeriod ? null : key);
 
   /* Those tabs are already mounted, so `at` is what tells them this is a new
      request rather than params they have already applied. */

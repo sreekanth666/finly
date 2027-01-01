@@ -16,6 +16,7 @@ import { SettingsHeading } from '@/components/settings-screen';
 import { ToggleRow } from '@/components/toggle';
 import { StepIndicator } from '@/components/step-indicator';
 import { formatDateLong } from '@/domain/period';
+import { plural } from '@/domain/plural';
 import { useAction } from '@/db/use-action';
 import { pickCsvFile, type PickedFile } from '@/features/data-transfer/files';
 import { planImport, runImport } from '@/features/data-transfer/import';
@@ -152,7 +153,11 @@ export default function ImportScreen() {
   }, [rows]);
 
   const canContinue =
-    step === 1 ? mapping !== null && isMappingComplete(mapping) : step === 2 && summary.ready > 0;
+    step === 0
+      ? file !== null
+      : step === 1
+        ? mapping !== null && isMappingComplete(mapping)
+        : step === 2 && summary.ready > 0;
 
   const runTheImport = async () => {
     const outcome = await importAction.run(rows, { skipDuplicates });
@@ -184,7 +189,9 @@ export default function ImportScreen() {
         <StepIndicator steps={STEPS} current={step} />
       </View>
 
+      {/* Keyed by step, so each one starts at its top. */}
       <ScrollView
+        key={step}
         className="flex-1"
         contentContainerClassName="gap-3.5 px-5 pb-6"
         showsVerticalScrollIndicator={false}>
@@ -226,7 +233,7 @@ export default function ImportScreen() {
           <View className="gap-3.5">
             <SettingsHeading
               label="Which column is which"
-              trailing={`${table.headers.length} columns`}
+              trailing={plural(table.headers.length, 'column', 'columns')}
             />
 
             {IMPORT_FIELDS.map((field) => (
@@ -309,7 +316,7 @@ export default function ImportScreen() {
         {/* ---- 3. Preview ---------------------------------------------- */}
         {step === 2 && (
           <View className="gap-3.5">
-            <SettingsHeading label="What will be created" trailing={`${summary.total} rows`} />
+            <SettingsHeading label="What will be created" trailing={plural(summary.total, 'row', 'rows')} />
 
             <View className="flex-row gap-3">
               <View className="flex-1 rounded-3xl bg-surface px-5 py-4">
@@ -335,7 +342,7 @@ export default function ImportScreen() {
 
             {rows.length > PREVIEW_LIMIT && (
               <Typography className="type-caption px-1 text-muted">
-                {`and ${rows.length - PREVIEW_LIMIT} more rows`}
+                {`and ${plural(rows.length - PREVIEW_LIMIT, 'more row', 'more rows')}`}
               </Typography>
             )}
 
@@ -364,7 +371,7 @@ export default function ImportScreen() {
             {plan !== null && plan.duplicates.length > 0 && (
               <ToggleRow
                 card
-                label={`Skip ${plan.duplicates.length} that look already recorded`}
+                label={`Skip ${plural(plan.duplicates.length, 'that looks', 'that look')} already recorded`}
                 description="Same date, description and amount as an expense you already have. Two identical coffees on one day look the same as one imported twice, so this is your call."
                 value={skipDuplicates}
                 onValueChange={setSkipDuplicates}
@@ -391,16 +398,18 @@ export default function ImportScreen() {
                 claimed a number here having written nothing at all. */}
             <StateMessage
               icon={Check}
-              title={`${result?.imported ?? 0} expenses imported`}
+              title={`${plural(result?.imported ?? 0, 'expense', 'expenses')} imported`}
               description={
                 [
-                  summary.blocked > 0 ? `${summary.blocked} rows had problems` : null,
+                  summary.blocked > 0
+                    ? plural(summary.blocked, 'row had a problem', 'rows had problems')
+                    : null,
                   (result?.skipped ?? 0) > 0 ? `${result?.skipped} looked already recorded` : null,
                   (result?.createdAccounts ?? 0) > 0
-                    ? `${result?.createdAccounts} accounts created`
+                    ? plural(result?.createdAccounts ?? 0, 'account created', 'accounts created')
                     : null,
                   (result?.createdCategories ?? 0) > 0
-                    ? `${result?.createdCategories} categories created`
+                    ? plural(result?.createdCategories ?? 0, 'category created', 'categories created')
                     : null,
                 ]
                   .filter(Boolean)
@@ -430,7 +439,7 @@ export default function ImportScreen() {
                     ? `Import ${summary.ready}`
                     : 'Continue'
               }
-              isDisabled={step === 0 || !canContinue || importAction.isPending}
+              isDisabled={!canContinue || importAction.isPending}
               onPress={() => {
                 if (step === 2) void runTheImport();
                 else setStep((s) => s + 1);

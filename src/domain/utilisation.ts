@@ -68,14 +68,17 @@ export function cycleWindow(statementDay: number, now: number = Date.now()): Cyc
   };
 }
 
-export type UtilisationBand = 'healthy' | 'high' | 'critical';
+export type UtilisationBand = 'healthy' | 'high' | 'critical' | 'over';
 
 /**
  * The thresholds lived as magic numbers inside the card list component, where
  * they could not be tested and could drift from any other place that judged a
  * card. They live here now.
+ *
+ * Spending the whole limit is still `critical`; `over` is past it.
  */
 export function utilisationBand(value: number): UtilisationBand {
+  if (value > 1) return 'over';
   if (value >= 0.85) return 'critical';
   if (value >= 0.6) return 'high';
   return 'healthy';

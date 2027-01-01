@@ -71,6 +71,9 @@ export default function CaptureSettingsScreen() {
   const chosen = settings.data?.packages ?? [];
   const apps = useAppChoices(PAYMENT_APPS, chosen);
   const [sheet, setSheet] = useState<SheetName | null>(null);
+  /* Set when switching notices on was refused, so the explanation shows even
+     though the switch — correctly — stayed off. */
+  const [wasRefused, setWasRefused] = useState(false);
 
   const isEnabled = settings.data?.enabled ?? false;
   const failure =
@@ -109,8 +112,12 @@ export default function CaptureSettingsScreen() {
   const toggleNotify = async (next: boolean) => {
     if (next && notificationPermission.permission?.granted !== true) {
       const result = await notificationPermission.request();
-      if (!result.granted) return;
+      if (!result.granted) {
+        setWasRefused(true);
+        return;
+      }
     }
+    setWasRefused(false);
     await setNotify.run(next);
   };
 
@@ -295,9 +302,10 @@ export default function CaptureSettingsScreen() {
               : `Your choices have taught Finly about ${learned} ${learned === 1 ? 'sender' : 'senders'}, on this phone. Discarding teaches nothing.`}
           </Typography>
 
-          {(state.available || learned > 0) && (
+          {(isReading || learned > 0) && (
             <GroupCard>
-              {state.available && (
+              {/* Help, not a status: with detection off it would read as a fault. */}
+              {isReading && (
                 <SettingsRow
                   label="Detection has gone quiet"
                   description="Check battery settings and access"
@@ -336,6 +344,10 @@ export default function CaptureSettingsScreen() {
         isDisabled={setNotify.isPending}
         onValueChange={(next) => void toggleNotify(next)}
         failure={setNotify.errorMessage}
+        isBlocked={
+          notificationPermission.permission?.granted === false &&
+          (wasRefused || settings.data?.notify === true)
+        }
       />
       <DetectionRetentionSheet
         isOpen={sheet === 'retention'}

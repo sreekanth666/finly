@@ -12,7 +12,7 @@ export const DIVIDER = 'h-px bg-border';
 
 /** The 1px-bordered inputs, the only controls in the app with a border. */
 export const FIELD =
-  'rounded-[18px] border border-field-border bg-field-background text-foreground type-field';
+  'rounded-[18px] border border-field-border focus:border-link bg-field-background text-foreground type-field';
 
 /**
  * Corners for rows that are drawn as one card without being wrapped in it — a

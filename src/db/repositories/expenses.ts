@@ -507,15 +507,28 @@ export function cardSpendSince(accountId: string, since: number, database: DbLik
   return asMinor(row?.spent ?? 0);
 }
 
-/** The account the last expense was paid from — the entry form's default (§7.2). */
-export const lastUsedAccountId = (database: DbLike = db): string | null =>
-  database
-    .select({ accountId: expenses.accountId })
+/**
+ * The account the last expense was paid from — the entry form's default (§7.2).
+ * None if it has since been archived or deleted: filtering those out in the
+ * query instead would quietly offer an older expense's account.
+ */
+export function lastUsedAccountId(database: DbLike = db): string | null {
+  const last = database
+    .select({
+      accountId: accounts.id,
+      isArchived: accounts.isArchived,
+      deletedAt: accounts.deletedAt,
+    })
     .from(expenses)
+    .leftJoin(accounts, eq(accounts.id, expenses.accountId))
     .where(alive)
     .orderBy(desc(expenses.createdAt))
     .limit(1)
-    .get()?.accountId ?? null;
+    .get();
+
+  if (last === undefined || last.isArchived || last.deletedAt !== null) return null;
+  return last.accountId;
+}
 
 /**
  * Whether anything was *entered* in `[startMs, endMs)` — by `created_at`, not

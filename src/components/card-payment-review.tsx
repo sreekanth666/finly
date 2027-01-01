@@ -15,7 +15,7 @@ import { PickerRow } from './settings-row';
 import type { CandidateDetail } from '@/db/repositories/captures';
 import type { AccountRow } from '@/db/schema';
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
-import { entryToMinor } from '@/domain/money';
+import { entryToMinor, formatMinorPlain, getActiveCurrency } from '@/domain/money';
 import { formatDayLabel } from '@/domain/period';
 import { accountDetail } from '@/features/accounts/presentation';
 import { useRecordCardPayment, useResolveCandidate } from '@/features/capture/hooks';
@@ -63,7 +63,11 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
   const [entry, setEntry] = useState(EMPTY_ENTRY);
   const [picking, setPicking] = useState<'card' | 'from' | null>(null);
 
-  const amountMinor = candidate.amountMinor ?? entryToMinor(entry);
+  const appCurrency = getActiveCurrency().code;
+  const isForeign = candidate.currency !== null && candidate.currency !== appCurrency;
+  /* A figure in another currency is no more use than none: it has to be typed. */
+  const readMinor = isForeign ? null : candidate.amountMinor;
+  const amountMinor = readMinor ?? entryToMinor(entry);
   const fromOptions = accounts
     .filter((account) => !account.isArchived && account.id !== cardId)
     .map((account) => ({ id: account.id, name: account.name, detail: accountDetail(account) }));
@@ -73,7 +77,7 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
     const outcome = await record.run(candidate.id, {
       cardId,
       fromAccountId,
-      amountMinor: candidate.amountMinor === null ? amountMinor : undefined,
+      amountMinor: readMinor === null ? amountMinor : undefined,
     });
     if (outcome.ok) router.back();
   };
@@ -110,11 +114,11 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
       <InboxSource candidate={candidate} />
 
       <View className="items-center">
-        {candidate.amountMinor === null ? (
+        {readMinor === null ? (
           <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount paid" />
         ) : (
           <Amount
-            value={candidate.amountMinor}
+            value={readMinor}
             showFraction="auto"
             fit
             className="type-figure text-foreground"
@@ -124,6 +128,11 @@ export function CardPaymentReview({ candidate, accounts, onAddAsExpense }: CardP
         <Typography className="type-body-sm text-center text-muted" numberOfLines={2}>
           {`Paid toward a card · ${candidate.item} · ${formatDayLabel(candidate.occurredAt)}`}
         </Typography>
+        {isForeign && candidate.amountMinor !== null && (
+          <Typography className="type-caption text-center text-muted">
+            {`The message says ${candidate.currency} ${formatMinorPlain(candidate.amountMinor)}. Enter what was paid in ${appCurrency}.`}
+          </Typography>
+        )}
       </View>
 
       <Typography className="type-caption px-1 text-muted">

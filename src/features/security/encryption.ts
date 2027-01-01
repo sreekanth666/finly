@@ -23,7 +23,6 @@ import * as SQLite from 'expo-sqlite';
 
 import { DATABASE_NAME, ENCRYPTION_KEY_STORE_KEY, sqlite } from '@/db/client';
 import { RepositoryError } from '@/db/errors';
-import { setFlag } from '@/db/repositories/settings';
 
 /** Where expo-sqlite keeps database files, on both platforms. */
 const databaseDirectory = () => new File(Paths.document, 'SQLite', DATABASE_NAME);
@@ -43,6 +42,15 @@ function generateKey(): string {
   const bytes = Crypto.getRandomBytes(32);
   return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
+
+let restart: { encrypted: boolean } | null = null;
+
+/**
+ * Non-null once a conversion has closed the connection: nothing may read or
+ * write the database again until the app is reopened. `encrypted` is what the
+ * file on disk now is. Module state, so it outlives the screen.
+ */
+export const pendingRestart = (): { encrypted: boolean } | null => restart;
 
 const quote = (value: string) => value.replace(/'/g, "''");
 
@@ -76,6 +84,8 @@ function exportThroughSqlcipher(destinationKey: string | null): void {
 
   // Only once the copy exists and is complete does the original go.
   sqlite.closeSync();
+  /* Until the swap lands, the file is still what it was. */
+  restart = { encrypted: isEncrypted() };
   SQLite.deleteDatabaseSync(DATABASE_NAME);
   working.move(databaseDirectory());
 }
@@ -96,7 +106,7 @@ export function enableEncryption(): void {
    * fails to open on the next launch and looks exactly like data loss.
    */
   SecureStore.setItem(ENCRYPTION_KEY_STORE_KEY, key);
-  setFlag('encryption_enabled', true);
+  restart = { encrypted: true };
 }
 
 export function disableEncryption(): void {
@@ -105,5 +115,5 @@ export function disableEncryption(): void {
   exportThroughSqlcipher(null);
 
   void SecureStore.deleteItemAsync(ENCRYPTION_KEY_STORE_KEY);
-  setFlag('encryption_enabled', false);
+  restart = { encrypted: false };
 }

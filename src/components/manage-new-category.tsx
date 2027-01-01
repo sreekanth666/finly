@@ -79,7 +79,10 @@ export function ManageNewCategory() {
           className={`size-[52px] items-center justify-center rounded-[18px] active:opacity-60 ${isPickerOpen ? 'bg-accent' : 'bg-surface-secondary'}`}>
           <Icon icon={iconFor(icon)} color={isPickerOpen ? 'accent-foreground' : 'link'} size={22} />
         </Pressable>
+        {/* The form opens under a long list: focusing the field scrolls it
+            into view, clear of the keyboard. */}
         <TextField
+          autoFocus
           containerClassName="flex-1"
           placeholder="Pets, Travel, Gifts…"
           value={name}

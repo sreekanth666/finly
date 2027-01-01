@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { Amount } from './amount';
+import { AmountInput } from './amount-input';
 import { Button } from './button';
 import { FormScreen } from './form-screen';
 import { GroupCard } from './group-card';
@@ -14,7 +15,8 @@ import { MisreadActions } from './misread-actions';
 
 import type { CandidateDetail } from '@/db/repositories/captures';
 import type { ExpenseListItem } from '@/db/repositories/expenses';
-import { formatMinor } from '@/domain/money';
+import { EMPTY_ENTRY } from '@/domain/amount-entry';
+import { entryToMinor, formatMinor, formatMinorPlain, getActiveCurrency } from '@/domain/money';
 import { formatDayLabel } from '@/domain/period';
 import { useResolveCandidate, useSettleCandidate } from '@/features/capture/hooks';
 
@@ -42,10 +44,19 @@ export function MoneyInReview({ candidate, expenses }: MoneyInReviewProps) {
   const options = expenses.filter((expense) => expense.effectiveMinor > 0);
   const suggested = suggestedId === null ? undefined : options.find((expense) => expense.id === suggestedId);
   const ordered = suggested === undefined ? options : [suggested, ...options.filter((expense) => expense.id !== suggestedId)];
+  const shown = ordered.slice(0, 12);
+  /* Only a row on screen can be chosen: a suggestion may be older than the list. */
+  const choice = shown.some((expense) => expense.id === chosenId) ? chosenId : null;
+
+  const appCurrency = getActiveCurrency().code;
+  const isForeign = candidate.currency !== null && candidate.currency !== appCurrency;
+  /* A figure in another currency is never recorded: what came back is typed. */
+  const [entry, setEntry] = useState(EMPTY_ENTRY);
+  const amountMinor = isForeign ? entryToMinor(entry) : candidate.amountMinor;
 
   const settleOn = async () => {
-    if (chosenId === null) return;
-    const outcome = await settle.run(candidate.id, chosenId);
+    if (choice === null) return;
+    const outcome = await settle.run(candidate.id, choice, isForeign ? entryToMinor(entry) : undefined);
     if (outcome.ok) router.back();
   };
 
@@ -70,7 +81,7 @@ export function MoneyInReview({ candidate, expenses }: MoneyInReviewProps) {
           )}
           <Button
             label={settle.isPending ? 'Saving…' : 'Record as money back'}
-            isDisabled={chosenId === null || candidate.amountMinor === null || settle.isPending}
+            isDisabled={choice === null || amountMinor === null || amountMinor <= 0 || settle.isPending}
             onPress={() => void settleOn()}
           />
         </>
@@ -78,7 +89,9 @@ export function MoneyInReview({ candidate, expenses }: MoneyInReviewProps) {
       <InboxSource candidate={candidate} />
 
       <View className="items-center">
-        {candidate.amountMinor === null ? (
+        {isForeign ? (
+          <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount received" />
+        ) : candidate.amountMinor === null ? (
           <Typography type="body" color="muted">
             No amount could be read
           </Typography>
@@ -95,6 +108,11 @@ export function MoneyInReview({ candidate, expenses }: MoneyInReviewProps) {
         <Typography className="type-body-sm text-center text-muted" numberOfLines={2}>
           {`${candidate.kind === 'refund' ? 'Refund' : 'Received'} · ${candidate.item} · ${formatDayLabel(candidate.occurredAt)}`}
         </Typography>
+        {isForeign && candidate.amountMinor !== null && (
+          <Typography className="type-caption text-center text-muted">
+            {`The message says ${candidate.currency} ${formatMinorPlain(candidate.amountMinor)}. Enter what came back in ${appCurrency}.`}
+          </Typography>
+        )}
       </View>
 
       <Typography className="type-caption px-1 text-muted">
@@ -115,8 +133,8 @@ export function MoneyInReview({ candidate, expenses }: MoneyInReviewProps) {
         </View>
       ) : (
         <GroupCard heading="Money back against">
-          {ordered.slice(0, 12).map((expense) => {
-            const isChosen = expense.id === chosenId;
+          {shown.map((expense) => {
+            const isChosen = expense.id === choice;
             return (
               <Pressable
                 key={expense.id}

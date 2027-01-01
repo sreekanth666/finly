@@ -7,8 +7,9 @@ import { GroupCard } from './group-card';
 import { IconButton } from './icon-button';
 
 import type { SettlementListItem } from '@/db/repositories/settlements';
-import { formatMinor, type Minor } from '@/domain/money';
+import type { Minor } from '@/domain/money';
 import { formatDayLabel } from '@/domain/period';
+import { sentenceAmount } from '@/features/capture/presentation';
 
 export type SettlementsCardProps = {
   settlements: readonly SettlementListItem[];
@@ -19,7 +20,7 @@ export type SettlementsCardProps = {
 /** The money that has come back, one row each. */
 export function SettlementsCard({ settlements, settledMinor, onRemove }: SettlementsCardProps) {
   return (
-    <GroupCard heading="Settlements" trailing={`${formatMinor(settledMinor)} returned`}>
+    <GroupCard heading="Settlements" trailing={`${sentenceAmount(settledMinor)} returned`}>
       {settlements.map((settlement) => (
         <View key={settlement.id} className="min-h-16 flex-row items-center gap-3 py-2">
           <View className="flex-1">

@@ -69,15 +69,36 @@ export const toCurrency = (code: string | null | undefined): Currency =>
  * The currency every unqualified format call uses.
  *
  * Module-level rather than threaded through, because it is genuinely global —
- * one setting, read once at boot — and because passing it to each of the forty
- * call sites would add noise without adding a decision anyone makes locally.
+ * one setting, set at boot and when the user changes it — and because passing it
+ * to each of the forty call sites would add noise without adding a decision
+ * anyone makes locally.
  * Tests pass it explicitly.
  */
 let activeCurrency: Currency = DEFAULT_CURRENCY;
 
+let currencyVersion = 0;
+const currencyListeners = new Set<() => void>();
+
 export const setActiveCurrency = (currency: Currency): void => {
+  if (currency.code === activeCurrency.code) return;
   activeCurrency = currency;
+  currencyVersion += 1;
+  for (const listener of currencyListeners) listener();
 };
+
+/*
+ * A module global repaints nothing by itself, and a re-render is not enough
+ * either: the compiler memoises a formatted figure by its arguments. Screens
+ * already mounted listen here and rebuild; see `CurrencyBoundary`.
+ */
+export const getCurrencyVersion = (): number => currencyVersion;
+
+export function subscribeToCurrency(listener: () => void): () => void {
+  currencyListeners.add(listener);
+  return () => {
+    currencyListeners.delete(listener);
+  };
+}
 
 export const getActiveCurrency = (): Currency => activeCurrency;
 

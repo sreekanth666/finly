@@ -87,7 +87,12 @@ describe('utilisationBand', () => {
     expect(utilisationBand(0.6)).toBe('high');
     expect(utilisationBand(0.84)).toBe('high');
     expect(utilisationBand(0.85)).toBe('critical');
-    expect(utilisationBand(1.4)).toBe('critical');
+  });
+
+  it('is over only past the limit', () => {
+    expect(utilisationBand(1)).toBe('critical');
+    expect(utilisationBand(1.001)).toBe('over');
+    expect(utilisationBand(3.09)).toBe('over');
   });
 });
 

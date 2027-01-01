@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import { CandidateReview, type ReviewOutcome } from '@/components/candidate-review';
 import { CardPaymentReview } from '@/components/card-payment-review';
@@ -41,17 +41,24 @@ export default function CandidateScreen() {
   const restore = useRestoreCandidates();
   const undoConfirms = useUndoConfirms();
   const waiting = useReviewCount();
+  /* The last reading seen waiting. Recording or dismissing turns the query
+     non-pending while the screen is still closing, and what was on it should
+     stay rather than flash "Already dealt with". */
+  const [seen, setSeen] = useState<typeof detail.data>(null);
+  if (detail.data?.status === 'pending' && detail.data !== seen) setSeen(detail.data);
+  /* Coming back to the screen is not leaving it: what another screen did shows. */
+  useFocusEffect(useCallback(() => setSeen(null), []));
 
   const failure = detail.error ?? categories.error ?? accounts.error ?? rules.error;
   if (failure !== null && failure !== undefined) {
     return <NotFound title="Can't open this" description={failure.message} />;
   }
 
-  const candidate = detail.data;
+  const live = detail.data;
 
   /* Stays up after an undo until the query has caught up, so "Already dealt
      with" never flashes between the two. */
-  if (done !== null && done.id === id && !(done.isUndone && candidate?.status === 'pending')) {
+  if (done !== null && done.id === id && !(done.isUndone && live?.status === 'pending')) {
     const undo = async () => {
       const action = done.kind === 'added' ? undoConfirms : restore;
       const outcome = await action.run([done.id]);
@@ -71,6 +78,8 @@ export default function CandidateScreen() {
       />
     );
   }
+
+  const candidate = live?.status !== 'pending' && seen?.id === id ? seen : live;
 
   if (candidate === null) {
     return <NotFound title="Already cleared" description="Its message has been removed from the inbox." />;
@@ -110,6 +119,9 @@ export default function CandidateScreen() {
 
   return (
     <CandidateReview
+      /* The form copies its starting values once, so a new reading of the same
+         message (a format just taught) needs a new form. */
+      key={[candidate.id, candidate.amountMinor, candidate.currency, candidate.item, candidate.occurredAt].join('|')}
       candidate={candidate}
       categories={categories.data ?? []}
       accounts={accounts.data ?? []}

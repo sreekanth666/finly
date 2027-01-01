@@ -3,9 +3,12 @@
  */
 
 import type { CandidateDetail, CandidateSummary, ConfirmInput } from '@/db/repositories/captures';
-import { formatMinorPlain } from '@/domain/money';
+import { formatMinor, formatMinorPlain, type Minor } from '@/domain/money';
 import { matchRule, type Rule } from '@/domain/rules';
 import { sourceAppName, type InboxSection } from '@/domain/txn-detect';
+
+/** An amount inside a sentence: paise only when there are some, as on screen. */
+export const sentenceAmount = (value: Minor): string => formatMinor(value, { showFraction: value % 100 !== 0 });
 
 export const SECTION_TITLES: Record<InboxSection, string> = {
   review: 'Needs review',

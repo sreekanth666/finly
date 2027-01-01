@@ -1,7 +1,7 @@
 import { Typography } from 'heroui-native';
 import { TriangleAlert } from '@/components/icons';
-import { useState } from 'react';
-import { Alert, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, AppState, View } from 'react-native';
 
 import { ErrorState } from '@/components/error-state';
 import { GroupCard } from '@/components/group-card';
@@ -11,7 +11,13 @@ import { ToggleRow } from '@/components/toggle';
 import { useDbQuery } from '@/db/live';
 import { getFlag, getSetting, setFlag } from '@/db/repositories/settings';
 import { useAction } from '@/db/use-action';
-import { disableEncryption, enableEncryption, isEncrypted } from '@/features/security/encryption';
+import { hasNoScreenLock } from '@/features/security/app-lock';
+import {
+  disableEncryption,
+  enableEncryption,
+  isEncrypted,
+  pendingRestart,
+} from '@/features/security/encryption';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
 /** After this long without an export, encrypting is a bad bet. */
@@ -21,9 +27,31 @@ export default function SecuritySettingsScreen() {
   /* One push per press: the row stays tappable for the whole transition. */
   const navigate = useNavigateOnce();
 
-  const [notice, setNotice] = useState<string | null>(null);
+  /* Set once a conversion has closed the database; nothing here may read or
+     write it after that. */
+  const [restart, setRestart] = useState(pendingRestart);
+  const [noScreenLock, setNoScreenLock] = useState(false);
+
+  useEffect(() => {
+    const check = () =>
+      void hasNoScreenLock()
+        .then(setNoScreenLock)
+        .catch(() => {
+          // Only a warning; without an answer there is nothing to say.
+        });
+    check();
+    /* Again on return, so setting one up in the phone's settings clears it. */
+    const subscription = AppState.addEventListener('change', (next) => {
+      if (next === 'active') check();
+    });
+    return () => subscription.remove();
+  }, []);
 
   const state = useDbQuery('security:state', ['settings'], (database) => {
+    if (pendingRestart() !== null) {
+      return { appLock: false, encrypted: isEncrypted(), hasFreshBackup: false };
+    }
+
     const rawExport = getSetting('last_export_at', database);
     const exportedAt = rawExport === null ? null : Number(rawExport);
 
@@ -40,7 +68,15 @@ export default function SecuritySettingsScreen() {
   const decrypt = useAction(disableEncryption);
 
   const restartNotice =
-    'Done. Close and reopen Finly — the database was replaced, and the app is still holding the old one.';
+    'Close and reopen Finly — the database was replaced, and the app is still holding the old one.';
+
+  /* A finished conversion is not re-read: the connection is closed. One that
+     failed before closing it left everything as it was, so it is. */
+  const settle = () => {
+    const pending = pendingRestart();
+    setRestart(pending);
+    if (pending === null) state.refetch();
+  };
 
   const confirmEncrypt = () => {
     Alert.alert(
@@ -62,9 +98,8 @@ export default function SecuritySettingsScreen() {
           text: 'Encrypt',
           style: 'destructive' as const,
           onPress: async () => {
-            const outcome = await encrypt.run();
-            if (outcome.ok) setNotice(restartNotice);
-            state.refetch();
+            await encrypt.run();
+            settle();
           },
         },
       ],
@@ -78,15 +113,15 @@ export default function SecuritySettingsScreen() {
         text: 'Remove',
         style: 'destructive',
         onPress: async () => {
-          const outcome = await decrypt.run();
-          if (outcome.ok) setNotice(restartNotice);
-          state.refetch();
+          await decrypt.run();
+          settle();
         },
       },
     ]);
   };
 
   const busy = encrypt.isPending || decrypt.isPending;
+  const encrypted = restart?.encrypted ?? state.data?.encrypted ?? false;
   const failure = encrypt.errorMessage ?? decrypt.errorMessage ?? toggleLock.errorMessage;
 
   return (
@@ -97,27 +132,37 @@ export default function SecuritySettingsScreen() {
       <GroupCard>
         <ToggleRow
           label="Require unlock"
-          description="On opening, and on returning after a minute away."
+          description={
+            restart === null
+              ? 'On opening, and on returning after a minute away.'
+              : 'Reopen Finly to change this.'
+          }
           value={state.data?.appLock ?? false}
-          isDisabled={state.data === undefined}
+          isDisabled={restart !== null || state.data === undefined}
           onValueChange={(next) => {
             void toggleLock.run(next).then(() => state.refetch());
           }}
           accessibilityLabel="Require unlock to open Finly"
         />
       </GroupCard>
+      {noScreenLock && (
+        <Typography accessibilityRole="alert" className="type-caption px-1 text-warning">
+          This phone has no screen lock, fingerprint or face set up, so Finly will not lock until
+          one is.
+        </Typography>
+      )}
 
       <SettingsHeading label="Encryption" />
       <GroupCard>
         <ToggleRow
-          label={state.data?.encrypted === true ? 'Database is encrypted' : 'Encrypt the database'}
+          label={encrypted ? 'Database is encrypted' : 'Encrypt the database'}
           description={
             busy
               ? 'Rewriting the database…'
               : 'Protects your data if the phone is lost or the storage is read directly.'
           }
-          value={state.data?.encrypted ?? false}
-          isDisabled={busy || state.data === undefined}
+          value={encrypted}
+          isDisabled={busy || restart !== null || state.data === undefined}
           onValueChange={(next) => (next ? confirmEncrypt() : confirmDecrypt())}
           accessibilityLabel="Encrypt the database"
         />
@@ -134,9 +179,9 @@ export default function SecuritySettingsScreen() {
         </Typography>
       </View>
 
-      {notice !== null && (
+      {restart !== null && (
         <Typography accessibilityRole="alert" className="type-caption px-1 text-success">
-          {notice}
+          {restartNotice}
         </Typography>
       )}
       {failure !== null && (

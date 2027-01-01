@@ -25,16 +25,20 @@ import { convertExpenseToCardPayment } from '@/db/repositories/card-payments';
 import { softDeleteExpense } from '@/db/repositories/expenses';
 import { addSettlement, softDeleteSettlement } from '@/db/repositories/settlements';
 import { useAction, useSubmitOnce } from '@/db/use-action';
-import { formatMinor, speakMinor } from '@/domain/money';
+import { speakMinor } from '@/domain/money';
 import { formatClock, formatDayLabel } from '@/domain/period';
 import { summariseSettlements } from '@/domain/settlement';
 import { accountDetail } from '@/features/accounts/presentation';
 import { offerExpenseUndo } from '@/features/expenses/delete-undo';
 import { useAccounts, useCategoriesByUse } from '@/features/catalog/hooks';
+import { sentenceAmount } from '@/features/capture/presentation';
 import { useExpenseDetail, useUpdateExpenseFields } from '@/features/expenses/hooks';
 import { useNavigateOnce } from '@/features/navigation/hooks';
 
 const Scroll = withUniwind(KeyboardAwareScrollView);
+
+/** The row that leaves "paid from" unanswered; no account has an empty id. */
+const NOT_SET = { id: '', name: 'Not set' };
 
 export default function ExpenseDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -278,8 +282,8 @@ export default function ExpenseDetailScreen() {
           />
           <SettingsRow
             label="Paid from"
-            value={expense.account?.name ?? 'Not recorded'}
-            accessibilityLabel={`Paid from: ${expense.account?.name ?? 'Not recorded'}`}
+            value={expense.account?.name ?? NOT_SET.name}
+            accessibilityLabel={`Paid from: ${expense.account?.name ?? NOT_SET.name}`}
             onPress={() => {
               fields.reset();
               setIsAccountOpen(true);
@@ -327,7 +331,7 @@ export default function ExpenseDetailScreen() {
               onRemove={confirmRemoveSettlement}
             />
             <Typography className="type-caption px-1 text-muted">
-              {`${formatMinor(settledMinor)} of ${formatMinor(expense.amountMinor)} returned — counts as ${formatMinor(effectiveMinor)}.`}
+              {`${sentenceAmount(settledMinor)} of ${sentenceAmount(expense.amountMinor)} returned — counts as ${sentenceAmount(effectiveMinor)}.`}
             </Typography>
           </View>
         )}
@@ -394,14 +398,20 @@ export default function ExpenseDetailScreen() {
       <AccountSheet
         isOpen={isAccountOpen}
         onOpenChange={setIsAccountOpen}
-        accounts={liveAccounts.map((account) => ({
-          id: account.id,
-          name: account.name,
-          detail: accountDetail(account),
-        }))}
-        selectedId={expense.account?.id ?? null}
-        onSelect={(accountId) => {
-          if (accountId !== expense.account?.id) void fields.run(expense.id, { accountId });
+        accounts={[
+          /* Nothing to unset, and nothing to pick, leaves the sheet's own
+             "No accounts yet." */
+          ...(liveAccounts.length > 0 || expense.account !== null ? [NOT_SET] : []),
+          ...liveAccounts.map((account) => ({
+            id: account.id,
+            name: account.name,
+            detail: accountDetail(account),
+          })),
+        ]}
+        selectedId={expense.account?.id ?? NOT_SET.id}
+        onSelect={(id) => {
+          const accountId = id === NOT_SET.id ? null : id;
+          if (accountId !== (expense.account?.id ?? null)) void fields.run(expense.id, { accountId });
         }}
       />
 
