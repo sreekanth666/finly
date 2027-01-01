@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Typography } from 'heroui-native';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { Button } from '@/components/button';
@@ -60,6 +60,8 @@ export default function CardScreen() {
     const converted = firstParam(params.converted);
     return converted === undefined ? null : { kind: 'converted', paymentId: converted };
   });
+  /* Stable, or every re-render would restart the toast's timer. */
+  const expireUndo = useCallback(() => setUndoable(null), []);
 
   const record = useAction(addCardPayment);
   const anchor = useAction(setCardOpeningOwed);
@@ -194,6 +196,8 @@ export default function CardScreen() {
         {undoable !== null && (
           <View className="absolute inset-x-0 bottom-0">
             <UndoToast
+              /* A second delete reads the same, and still gets its full time. */
+              key={undoable.paymentId}
               message={
                 undoable.kind === 'deleted' ? 'Payment removed' : 'Moved to this card’s payments'
               }
@@ -208,7 +212,7 @@ export default function CardScreen() {
                   if (outcome.ok) router.back();
                 }
               }}
-              onExpire={() => setUndoable(null)}
+              onExpire={expireUndo}
             />
           </View>
         )}

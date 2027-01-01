@@ -47,7 +47,10 @@ export function CardCycleList({
       </View>
       <GroupCard>
         {expenses.length === 0 ? (
-          <Typography className="type-body-sm py-4 text-muted">Nothing spent on this card yet.</Typography>
+          /* Only this cycle is listed: the card may well have history. */
+          <Typography className="type-body-sm py-4 text-muted">
+            {`Nothing spent ${heading.toLowerCase()}.`}
+          </Typography>
         ) : (
           expenses.slice(0, SHOWN).map((expense) => {
             const day = formatDayShort(expense.occurredAt);

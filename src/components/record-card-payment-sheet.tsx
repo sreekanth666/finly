@@ -14,7 +14,7 @@ import { TextField } from './text-field';
 import type { AccountRow } from '@/db/schema';
 import { EMPTY_ENTRY } from '@/domain/amount-entry';
 import { entryToMinor, formatMinor, minorToEntry, type Minor } from '@/domain/money';
-import { formatDayLabel, startOfLocalDay } from '@/domain/period';
+import { formatDayLabel, formatPeriodMonth, periodOf, startOfLocalDay } from '@/domain/period';
 
 type DayChoice = 'today' | 'yesterday' | 'other';
 
@@ -37,6 +37,10 @@ const middayOf = (ms: number): number => startOfLocalDay(ms) + MS_PER_DAY / 2;
  */
 const instantFor = (choice: DayChoice, now: number): number =>
   choice === 'today' ? now : middayOf(now - MS_PER_DAY);
+
+/* The clock is a defaulted parameter, so rendering stays free of it. */
+const calendarValue = (choice: DayChoice, paidAt: number, now: number = Date.now()): number =>
+  choice === 'today' ? now : paidAt;
 
 /** The row that leaves "paid from" unanswered; no account has an empty id. */
 const NOT_SET = { id: '', name: 'Not set' };
@@ -130,7 +134,7 @@ function PaymentFields({
 
       <TextField
         label="Note"
-        placeholder="September statement"
+        placeholder={`${formatPeriodMonth(periodOf(paidAt))} statement`}
         value={note}
         onChangeText={onNote}
       />
@@ -221,7 +225,7 @@ export function RecordCardPaymentSheet({
           entry={entry}
           onEntry={setEntry}
           day={day}
-          paidAt={paidAt}
+          paidAt={calendarValue(day, paidAt)}
           onDay={chooseDay}
           fromName={fromOptions.find((option) => option.id === fromAccountId)?.name ?? null}
           onPickAccount={() => setIsAccountOpen(true)}
@@ -251,7 +255,8 @@ export function RecordCardPaymentSheet({
       <DateSheet
         isOpen={isDateOpen}
         onOpenChange={setIsDateOpen}
-        value={paidAt}
+        /* "Today" may follow a reset that left an earlier pick in `paidAt`. */
+        value={calendarValue(day, paidAt)}
         onSelect={(picked) => {
           const now = Date.now();
           const isToday = startOfLocalDay(picked) === startOfLocalDay(now);

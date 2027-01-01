@@ -5,7 +5,7 @@ import { NotFound } from '@/components/not-found';
 import { updateExpense } from '@/db/repositories/expenses';
 import { useAction, useSubmitOnce } from '@/db/use-action';
 import { minorToEntry } from '@/domain/money';
-import { useAccounts, useCategoriesByUse } from '@/features/catalog/hooks';
+import { useAccounts, useCategories, useCategoriesByUse } from '@/features/catalog/hooks';
 import { useActiveRules } from '@/features/rules/hooks';
 import { useExpenseDetail } from '@/features/expenses/hooks';
 
@@ -20,6 +20,8 @@ export default function EditExpenseScreen() {
    */
   const detail = useExpenseDetail(id);
   const categories = useCategoriesByUse();
+  /* The expense's own category may be archived, which the list above omits. */
+  const allCategories = useCategories(true);
   const accounts = useAccounts();
   const rules = useActiveRules();
   const save = useAction(updateExpense);
@@ -33,7 +35,7 @@ export default function EditExpenseScreen() {
     return true;
   });
 
-  const failure = detail.error ?? categories.error ?? accounts.error;
+  const failure = detail.error ?? categories.error ?? allCategories.error ?? accounts.error;
   if (failure !== null && failure !== undefined) {
     return <NotFound title="Can't edit this expense" description={failure.message} />;
   }
@@ -50,13 +52,17 @@ export default function EditExpenseScreen() {
   if (view === undefined) return null;
 
   const { expense } = view;
+  const offered = categories.data ?? [];
+  const archivedOwn = (allCategories.data ?? []).find(
+    (category) => category.id === expense.category?.id && category.isArchived,
+  );
 
   return (
     <ExpenseForm
       title="Edit expense"
       submitLabel="Save"
       isPrefilled
-      categories={categories.data ?? []}
+      categories={archivedOwn === undefined ? offered : [...offered, archivedOwn]}
       accounts={accounts.data ?? []}
       rules={rules.data ?? []}
       initial={{

@@ -27,6 +27,14 @@ const NOT_RECORDED = { id: '', name: 'Not recorded' };
 /** Midday, so the stored instant cannot drift across a day by a DST hour. */
 const middayOf = (ms: number): number => startOfLocalDay(ms) + MS_PER_DAY / 2;
 
+/** A date from the calendar may be one the first two segments already name. */
+const dayChoiceOf = (ms: number, now: number = Date.now()): DayChoice => {
+  const day = startOfLocalDay(ms);
+  if (day === startOfLocalDay(now)) return 'today';
+  if (day === startOfLocalDay(now - MS_PER_DAY)) return 'yesterday';
+  return 'other';
+};
+
 /* The clock is a defaulted parameter, so rendering stays free of it. */
 const instantFor = (
   choice: DayChoice,
@@ -100,7 +108,7 @@ function SettlementForm({
         <Typography className="type-caption text-muted">Returned</Typography>
         <AmountInput value={entry} onChangeValue={setEntry} accessibilityLabel="Amount returned" />
         <Typography className="type-caption text-muted">
-          {`of ${formatMinor(outstanding)} outstanding`}
+          {`of ${formatMinor(outstanding, { showFraction: outstanding % 100 !== 0 })} outstanding`}
         </Typography>
         {exceeds && (
           <Typography accessibilityRole="alert" className="type-caption text-center text-danger">
@@ -156,8 +164,9 @@ function SettlementForm({
         onOpenChange={setIsDateOpen}
         value={instantFor(day, picked)}
         onSelect={(ms) => {
-          setPicked(ms);
-          setDay('other');
+          const choice = dayChoiceOf(ms);
+          setPicked(choice === 'other' ? ms : null);
+          setDay(choice);
         }}
       />
       <AccountSheet

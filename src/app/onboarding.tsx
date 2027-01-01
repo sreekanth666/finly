@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Typography } from 'heroui-native';
 import { ArrowRight, FileSpreadsheet, Wallet } from '@/components/icons';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { BackHandler, View } from 'react-native';
 
 import { AmountInput } from '@/components/amount-input';
 import { Button } from '@/components/button';
@@ -117,6 +117,19 @@ export default function OnboardingScreen() {
     }
     navigate('/settings/import');
   };
+
+  /* Back goes back a step, not out of the flow and everything typed in it. Only
+     while focused, so the importer pushed on top keeps its own back. */
+  useFocusEffect(
+    useCallback(() => {
+      if (step === 0) return;
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        setStep((current) => current - 1);
+        return true;
+      });
+      return () => subscription.remove();
+    }, [step]),
+  );
 
   const isLastStep = step === STEPS.length - 1;
 

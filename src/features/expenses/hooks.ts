@@ -116,7 +116,7 @@ export type EntryDefaults = {
 export function useEntryDefaults(suggestionCount = 8) {
   return useDbQuery<EntryDefaults>(
     `entry-defaults:${suggestionCount}`,
-    ['expenses'],
+    ['expenses', 'accounts'],
     (database) => ({
       accountId: lastUsedAccountId(database),
       recentItems: listRecentItems(suggestionCount, database),

@@ -1,13 +1,22 @@
 import { Typography } from 'heroui-native';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Button } from './button';
 import { ChipWrap, type ChipOption } from './chip';
 import { Sheet } from './sheet';
 
-import { addPeriods, currentPeriod, formatPeriodLong, formatPeriodMonth, parsePeriod } from '@/domain/period';
+import {
+  addPeriods,
+  currentPeriod,
+  formatPeriodLong,
+  formatPeriodMonth,
+  parsePeriod,
+  periodsBetween,
+  type PeriodKey,
+} from '@/domain/period';
 import { isBudgetScope, type BudgetScope } from '@/domain/spend';
+import { accountLabels, type LabelledAccount } from '@/features/expenses/account-labels';
 
 /** The part of the sheet a chip on the screen asks for. */
 export type FilterPart = 'month' | 'category' | 'account';
@@ -28,7 +37,8 @@ const SCOPE_OPTIONS: ChipOption<string>[] = [
 type Named = { id: string; name: string; isArchived: boolean };
 
 export type FilterValues = {
-  monthsBack: number | null;
+  /** Held by name, so a month rollover doesn't move it. Null is every month. */
+  period: PeriodKey | null;
   categoryId: string | null;
   accountId: string | null;
   budgetScope: BudgetScope | null;
@@ -37,21 +47,20 @@ export type FilterValues = {
 export type TransactionFiltersProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
-  /** Its list opens in full. */
+  /** Its list opens in full, at the top of the sheet. */
   part: FilterPart;
   values: FilterValues;
   onChange: (next: Partial<FilterValues>) => void;
   /** Every category and account, archived ones included, in the order to offer. */
   categories: readonly Named[];
-  accounts: readonly Named[];
+  accounts: readonly (Named & LabelledAccount)[];
   /** Undefined while the feed has no answer, which only affects the button. */
   resultCount: number | undefined;
 };
 
-/** The month `back` months ago, with its year only where that isn't obvious. */
-export function monthLabel(back: number): string {
+/** A month's name, with its year only where that isn't obvious. */
+export function monthLabel(period: PeriodKey): string {
   const now = currentPeriod();
-  const period = addPeriods(now, -back);
   return parsePeriod(period).year === parsePeriod(now).year
     ? formatPeriodMonth(period)
     : formatPeriodLong(period);
@@ -81,7 +90,7 @@ export function TransactionFilters({
       action={{
         label: 'Clear',
         onPress: () =>
-          body.onChange({ monthsBack: null, categoryId: null, accountId: null, budgetScope: null }),
+          body.onChange({ period: null, categoryId: null, accountId: null, budgetScope: null }),
       }}
       /* The filters apply as they are tapped, so this only dismisses. */
       footer={<Button label={label} onPress={() => onOpenChange(false)} />}>
@@ -102,18 +111,28 @@ function FilterBody({
   /* `part` is read on every render: reopening before the close animation ends
      reuses this body. */
   const [expanded, setExpanded] = useState<readonly FilterPart[]>([]);
-  const { monthsBack, categoryId, accountId, budgetScope } = values;
+  const { period, categoryId, accountId, budgetScope } = values;
 
   /* A month reached from Home can be further back than a year. */
-  const months = Array.from(
-    { length: Math.max(MONTHS, (monthsBack ?? 0) + 1) },
-    (_, back) => ({ id: String(back), label: monthLabel(back) }),
-  );
+  const now = currentPeriod();
+  const reach = period === null ? 0 : periodsBetween(period, now).length;
+  const months = Array.from({ length: Math.max(MONTHS, reach) }, (_, back) => {
+    const month = addPeriods(now, -back);
+    return { id: month, label: monthLabel(month) };
+  });
   const offered = (rows: readonly Named[], selected: string | null) =>
     rows
       .filter((row) => !row.isArchived || row.id === selected)
       .map((row) => ({ id: row.id, label: row.name }));
-  const accountOptions = offered(accounts, accountId);
+  /* Told apart among those on offer, so an archived namesake out of sight
+     doesn't add a suffix. */
+  const labels = accountLabels(
+    accounts.filter((account) => !account.isArchived || account.id === accountId),
+  );
+  const accountOptions = offered(accounts, accountId).map(({ id, label }) => ({
+    id,
+    label: labels.get(id) ?? label,
+  }));
 
   const section = (
     id: FilterPart,
@@ -147,24 +166,38 @@ function FilterBody({
     );
   };
 
+  const sections = {
+    month: section(
+      'month',
+      'Month',
+      months,
+      period,
+      FIRST_MONTHS,
+      (next) => onChange({ period: next }),
+    ),
+    category: section(
+      'category',
+      'Category',
+      offered(categories, categoryId),
+      categoryId,
+      FIRST_CATEGORIES,
+      (next) => onChange({ categoryId: next }),
+    ),
+    /* No accounts yet means nothing to choose between. */
+    account:
+      accountOptions.length > 0 &&
+      section('account', 'Account', accountOptions, accountId, FIRST_ACCOUNTS, (next) =>
+        onChange({ accountId: next }),
+      ),
+  };
+  /* The section asked for leads, so the sheet opens on it. */
+  const order = [part, ...(['month', 'category', 'account'] as const).filter((id) => id !== part)];
+
   return (
     <View className="gap-[18px]">
-      {section(
-        'month',
-        'Month',
-        months,
-        monthsBack === null ? null : String(monthsBack),
-        FIRST_MONTHS,
-        (next) => onChange({ monthsBack: next === null ? null : Number(next) }),
-      )}
-      {section('category', 'Category', offered(categories, categoryId), categoryId, FIRST_CATEGORIES, (next) =>
-        onChange({ categoryId: next }),
-      )}
-      {/* No accounts yet means nothing to choose between. */}
-      {accountOptions.length > 0 &&
-        section('account', 'Account', accountOptions, accountId, FIRST_ACCOUNTS, (next) =>
-          onChange({ accountId: next }),
-        )}
+      {order.map((id) => (
+        <Fragment key={id}>{sections[id]}</Fragment>
+      ))}
       <Section heading="Budget">
         <ChipWrap
           tone="surface"
