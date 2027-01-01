@@ -40,6 +40,7 @@ import {
 import { settlements } from '@/db/schema';
 import { db, type DbLike } from '@/db/client';
 import { withSuppressedInvalidation } from '@/db/live';
+import { RepositoryError } from '@/db/errors';
 import { setSetting } from '@/db/repositories/settings';
 import { writeTransaction } from '@/db/transaction';
 import { sql } from 'drizzle-orm';
@@ -103,8 +104,13 @@ export function buildBackup(database: DbLike = db): Backup {
   };
 }
 
-export class BackupFormatError extends Error {
-  readonly userMessage = 'That file is not a Finly backup.';
+export class BackupFormatError extends RepositoryError {
+  constructor(
+    message: string,
+    readonly userMessage: string = 'That file is not a Finly backup.',
+  ) {
+    super(message);
+  }
 }
 
 export function validateBackup(value: unknown): Backup {
@@ -114,9 +120,8 @@ export function validateBackup(value: unknown): Backup {
   if (candidate.format !== BACKUP_FORMAT) throw new BackupFormatError('wrong format marker');
   if (typeof candidate.version !== 'number') throw new BackupFormatError('no version');
   if (candidate.version > BACKUP_VERSION) {
-    throw new BackupFormatError(
-      `This backup was written by a newer version of Finly (v${candidate.version}).`,
-    );
+    const newer = `This backup was written by a newer version of Finly (v${candidate.version}).`;
+    throw new BackupFormatError(newer, newer);
   }
   if (typeof candidate.data !== 'object' || candidate.data === null) {
     throw new BackupFormatError('no data');
@@ -124,6 +129,17 @@ export function validateBackup(value: unknown): Backup {
   if (!Array.isArray(candidate.data.expenses)) throw new BackupFormatError('no expenses');
 
   return candidate as Backup;
+}
+
+/** A picked file's text, as a backup. */
+export function parseBackup(content: string): Backup {
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    throw new BackupFormatError('not JSON');
+  }
+  return validateBackup(value);
 }
 
 export type RestoreSummary = {

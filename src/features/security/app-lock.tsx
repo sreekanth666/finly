@@ -5,10 +5,10 @@
  * without one, glancing at a notification and coming straight back would demand
  * a fingerprint, which is the fastest way to make someone turn the feature off.
  *
- * If the device has no biometrics enrolled the gate stands aside rather than
- * locking the user out of their own data: a passcode fallback is offered by
- * `authenticateAsync`, and where even that is unavailable there is nothing to
- * authenticate against.
+ * If the device has neither biometrics nor a screen lock the gate stands aside
+ * rather than locking the user out of their own data: a passcode fallback is
+ * offered by `authenticateAsync`, and where even that is unavailable there is
+ * nothing to authenticate against.
  */
 
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -23,16 +23,21 @@ import { SafeAreaView } from '@/components/safe-area-view';
 /** Long enough to answer a message, short enough to still be a lock. */
 const GRACE_MS = 60_000;
 
+/** True when the phone has nothing to authenticate against, not even a PIN. */
+export const hasNoScreenLock = async (): Promise<boolean> =>
+  (await LocalAuthentication.getEnrolledLevelAsync()) === LocalAuthentication.SecurityLevel.NONE;
+
 export type AppLockProps = {
   isEnabled: boolean;
   children: ReactNode;
 };
 
 export function AppLock({ isEnabled, children }: AppLockProps) {
-  /* Stored as "has been unlocked this session" and combined with isEnabled at
-     render, rather than seeded from isEnabled and corrected by an effect —
-     which is a second source of truth for the same fact. */
-  const [hasUnlocked, setHasUnlocked] = useState(false);
+  /* Whether this session began locked. Only a cold start does: turning the
+     setting on later must not shut out the person who just turned it on. */
+  const [startedLocked] = useState(isEnabled);
+  /* Combined with isEnabled at render, so turning it off needs no effect. */
+  const [hasUnlocked, setHasUnlocked] = useState(!startedLocked);
   const isUnlocked = !isEnabled || hasUnlocked;
   const [error, setError] = useState<string | null>(null);
   const backgroundedAt = useRef<number | null>(null);
@@ -40,32 +45,34 @@ export function AppLock({ isEnabled, children }: AppLockProps) {
   const authenticate = useCallback(async () => {
     setError(null);
 
-    const hasHardware = await LocalAuthentication.hasHardwareAsync();
-    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+    try {
+      if (await hasNoScreenLock()) {
+        // Nothing to authenticate against. Standing aside beats locking the user
+        // out of a local-only database with no recovery path.
+        setHasUnlocked(true);
+        return;
+      }
 
-    if (!hasHardware || !isEnrolled) {
-      // Nothing to authenticate against. Standing aside beats locking the user
-      // out of a local-only database with no recovery path.
-      setHasUnlocked(true);
-      return;
-    }
+      const result = await LocalAuthentication.authenticateAsync({
+        promptMessage: 'Unlock Finly',
+        cancelLabel: 'Cancel',
+      });
 
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock Finly',
-      cancelLabel: 'Cancel',
-    });
-
-    if (result.success) {
-      setHasUnlocked(true);
-    } else {
-      setError('Unlock cancelled.');
+      if (result.success) {
+        setHasUnlocked(true);
+      } else {
+        setError('Unlock cancelled.');
+      }
+    } catch {
+      // Stays locked, and says so: the Unlock button tries again.
+      setError('Couldn’t ask for your screen lock. Try again.');
     }
   }, []);
 
   useEffect(() => {
-    if (!isEnabled) return;
+    if (!startedLocked) return;
     void authenticate();
-  }, [isEnabled, authenticate]);
+  }, [startedLocked, authenticate]);
 
   useEffect(() => {
     if (!isEnabled) return;

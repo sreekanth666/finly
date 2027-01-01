@@ -6,7 +6,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter } from 'expo-r
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { HeroUINativeProvider } from 'heroui-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useUniwind } from 'uniwind';
@@ -15,10 +15,12 @@ import migrations from '../../drizzle/migrations';
 import { scheduleCarryOverFlush } from '@/db/carry-over';
 import { db, openError } from '@/db/client';
 import { toError } from '@/db/errors';
+import { useDbQuery } from '@/db/live';
 import { syncRunningBudgets } from '@/db/repositories/budgets';
 import { getCurrency, getFlag } from '@/db/repositories/settings';
 import { runSeed } from '@/db/seed';
 import { useCaptureSync, useShareIntake } from '@/features/capture/sync';
+import { CurrencyBoundary } from '@/features/currency/currency-boundary';
 import { DeletedExpenseToast } from '@/features/expenses/delete-undo';
 import { useReminderSync, useReminderTapRouting } from '@/features/reminders/hooks';
 import { AppLock } from '@/features/security/app-lock';
@@ -67,6 +69,22 @@ function ShareIntake() {
   return null;
 }
 
+/*
+ * The lock, following its setting as it changes. Mounted only once the database
+ * is ready, and the first read is synchronous, so a cold start is locked before
+ * anything behind it renders.
+ */
+function LiveAppLock({ children }: { children: ReactNode }) {
+  const { data } = useDbQuery('lock:enabled', ['settings'], (database) =>
+    getFlag('app_lock_enabled', database),
+  );
+  /* A failed re-read keeps the last answer rather than flipping the lock. */
+  const [lastRead, setLastRead] = useState(data);
+  if (data !== undefined && data !== lastRead) setLastRead(data);
+
+  return <AppLock isEnabled={data ?? lastRead ?? true}>{children}</AppLock>;
+}
+
 export default function RootLayout() {
   /*
    * Every hook lives above the single early return, without exception. The gate
@@ -79,7 +97,6 @@ export default function RootLayout() {
   const [isSeeded, setIsSeeded] = useState(false);
   const [seedError, setSeedError] = useState<Error | null>(null);
   const [retryToken, setRetryToken] = useState(0);
-  const [isAppLockEnabled, setIsAppLockEnabled] = useState(false);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const router = useRouter();
   /* Uniwind follows the phone unless told otherwise, so nothing sets a theme. */
@@ -108,9 +125,6 @@ export default function RootLayout() {
       /* Applied before the first render, so no screen ever paints in the wrong
          currency and then corrects itself. */
       setActiveCurrency(getCurrency());
-      /* Read once at boot rather than live: re-reading would re-lock the app the
-         moment the user turned the setting on. */
-      setIsAppLockEnabled(getFlag('app_lock_enabled'));
       /* Read once, not live: re-reading would bounce the user back into the
          flow the instant it wrote onboarding_done. */
       setNeedsOnboarding(!getFlag('onboarding_done'));
@@ -208,13 +222,18 @@ export default function RootLayout() {
               {/* Outside the lock too: draining the listener's queue only writes
                   the database, and the inbox itself is behind the lock. */}
               <CaptureSync />
-              <AppLock isEnabled={isAppLockEnabled}>
+              <LiveAppLock>
               {/* A sibling of the Stack rather than a child — a layout drops
                   non-Screen children — and inside the lock, so a reminder
                   tapped while locked only opens the form once unlocked. */}
               <ReminderTapRouter />
               <ShareIntake />
-              <Stack screenOptions={{ headerShown: false }}>
+              <Stack
+                screenOptions={{ headerShown: false }}
+                /* Rebuilds covered screens when the currency changes. */
+                screenLayout={({ navigation, children }) => (
+                  <CurrencyBoundary isFocused={navigation.isFocused}>{children}</CurrencyBoundary>
+                )}>
                 <Stack.Screen name="(tabs)" />
                 {/* Entry is a task, not a destination — it comes up over the tabs. */}
                 <Stack.Screen name="expense/new" options={{ presentation: 'modal' }} />
@@ -255,7 +274,7 @@ export default function RootLayout() {
               {/* After the Stack, so it is drawn over whichever screen a delete
                   returned to. */}
               <DeletedExpenseToast />
-              </AppLock>
+              </LiveAppLock>
               </>
             )}
           </ThemeProvider>
