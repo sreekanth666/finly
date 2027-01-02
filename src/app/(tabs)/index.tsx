@@ -94,7 +94,7 @@ export default function HomeScreen() {
           <View className="flex-row items-center gap-3 rounded-3xl bg-surface py-1 pr-1 pl-5">
             <Icon icon={Undo2} color="link" size={20} />
             <Typography className="type-caption flex-1 py-2 text-muted">
-              {`${changedPeriods.map(formatPeriodLong).join(', ')} changed — a settlement moved what an earlier month cost.`}
+              {`What carried into ${changedPeriods.map(formatPeriodLong).join(', ')} changed, because an earlier month was edited.`}
             </Typography>
             <IconButton
               icon={X}
@@ -113,7 +113,11 @@ export default function HomeScreen() {
           <InlineError message="Your budget couldn't be loaded." onRetry={summary.refetch} />
         ) : (
           summary.data !== undefined && (
-            <HomeHero summary={summary.data} onPress={() => navigate('/settings/budget')} />
+            <HomeHero
+              summary={summary.data}
+              history={periods}
+              onPress={() => navigate('/settings/budget')}
+            />
           )
         )}
 

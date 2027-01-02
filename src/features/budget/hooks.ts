@@ -2,7 +2,12 @@
  * Budget standing, carry-over history, and the "a past month changed" notice.
  */
 
-import { dismissCarryOverNotice, getCarryOverNotice, type CarryOverNotice } from '@/db/carry-over';
+import {
+  dismissCarryOverNotice,
+  getCarryOverNotice,
+  setCarryOverEnabled,
+  type CarryOverNotice,
+} from '@/db/carry-over';
 import type { Db } from '@/db/client';
 import { useDbQuery, type TableName } from '@/db/live';
 import {
@@ -11,6 +16,8 @@ import {
   getBudget,
 } from '@/db/repositories/budgets';
 import { budgetSpendEntries, offBudgetSpend } from '@/db/repositories/expenses';
+import { isCarryOverEnabled } from '@/db/repositories/settings';
+import { useAction } from '@/db/use-action';
 import type { PeriodResult } from '@/domain/budget';
 import {
   budgetDays,
@@ -207,6 +214,16 @@ export function useDefaultMonthlyBudget() {
     defaultMonthlyBudget(database),
   );
 }
+
+/** Whether overspending comes off the next month (D23). */
+export function useCarryOverEnabled() {
+  return useDbQuery<boolean>('carry-over-enabled', ['settings'], (database) =>
+    isCarryOverEnabled(database),
+  );
+}
+
+export const useSetCarryOverEnabled = () =>
+  useAction((enabled: boolean) => setCarryOverEnabled(enabled));
 
 export function useCarryOverNotice() {
   return useDbQuery<CarryOverNotice>('carry-notice', ['settings'], (database) =>

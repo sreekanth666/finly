@@ -25,7 +25,7 @@ import {
 
 import { db, type DbLike } from './client';
 import { buildBudgetHistory, getBudget, getOrCreateBudget } from './repositories/budgets';
-import { deleteSetting, getSetting, setSetting } from './repositories/settings';
+import { deleteSetting, getSetting, setFlag, setSetting } from './repositories/settings';
 import { budgets } from './schema';
 import { writeTransaction } from './transaction';
 import { eq } from 'drizzle-orm';
@@ -103,38 +103,9 @@ export function flushCarryOver(database: DbLike = db): PeriodKey[] {
   const dirtyFrom = getCarryDirtyFrom(database);
   if (dirtyFrom === null || dirtyFrom === '') return [];
 
-  const history = buildBudgetHistory(database);
-  const now = currentPeriod();
-  const changed: PeriodKey[] = [];
-
-  writeTransaction((tx) => {
-    for (const result of history) {
-      if (comparePeriods(result.period, dirtyFrom) < 0) continue;
-
-      const existing = getBudget(result.period, tx);
-
-      if (existing === null) {
-        // Only materialise a row where there is something worth remembering;
-        // an untouched month with no budget of its own needs no snapshot.
-        if (result.spent === 0 && result.carryOver === 0) continue;
-        const created = getOrCreateBudget(result.period, tx);
-        tx.update(budgets)
-          .set({ carryOverMinor: result.carryOver, carryRecomputedAt: Date.now() })
-          .where(eq(budgets.id, created.id))
-          .run();
-        // A row that did not exist has no previous value to have changed from.
-        continue;
-      }
-
-      if (existing.carryOverMinor === result.carryOver) continue;
-
-      tx.update(budgets)
-        .set({ carryOverMinor: result.carryOver, carryRecomputedAt: Date.now() })
-        .where(eq(budgets.id, existing.id))
-        .run();
-
-      if (comparePeriods(result.period, now) < 0) changed.push(result.period);
-    }
+  return writeTransaction((tx) => {
+    const now = currentPeriod();
+    const changed = syncSnapshots(dirtyFrom, tx).filter((period) => comparePeriods(period, now) < 0);
 
     if (changed.length > 0) {
       const notice: CarryOverNotice = { periods: changed, at: Date.now() };
@@ -142,9 +113,53 @@ export function flushCarryOver(database: DbLike = db): PeriodKey[] {
     }
 
     clearCarryDirty(tx);
+    return changed;
   }, database);
+}
 
-  return changed;
+/**
+ * Writes the derived carry-over onto the stored rows, from `from` on or for
+ * every month. Returns the months whose stored figure moved.
+ */
+function syncSnapshots(from: PeriodKey | null, tx: DbLike): PeriodKey[] {
+  const moved: PeriodKey[] = [];
+
+  for (const result of buildBudgetHistory(tx)) {
+    if (from !== null && comparePeriods(result.period, from) < 0) continue;
+
+    const existing = getBudget(result.period, tx);
+
+    // Only materialise a row where there is something worth remembering; an
+    // untouched month with no budget of its own needs no snapshot.
+    if (existing === null && result.spent === 0 && result.carryOver === 0) continue;
+    if (existing !== null && existing.carryOverMinor === result.carryOver) continue;
+
+    const { id } = existing ?? getOrCreateBudget(result.period, tx);
+    tx.update(budgets)
+      .set({ carryOverMinor: result.carryOver, carryRecomputedAt: Date.now() })
+      .where(eq(budgets.id, id))
+      .run();
+
+    // A row that did not exist has no previous value to have changed from.
+    if (existing !== null) moved.push(result.period);
+  }
+  return moved;
+}
+
+/**
+ * Turns carry-over on or off for every month, past ones included (D23).
+ *
+ * The snapshots move with it here, silently. Left to the flush they would all
+ * read as changed, and Home would announce that every past month had moved when
+ * the user has just moved them.
+ */
+export function setCarryOverEnabled(enabled: boolean, database: DbLike = db): void {
+  writeTransaction((tx) => {
+    setFlag('carry_over_enabled', enabled, tx);
+    syncSnapshots(null, tx);
+    clearCarryDirty(tx);
+    dismissCarryOverNotice(tx);
+  }, database);
 }
 
 export function getCarryOverNotice(database: DbLike = db): CarryOverNotice {

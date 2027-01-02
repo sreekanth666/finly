@@ -1,16 +1,16 @@
 /**
  * The month at a glance — what the home-screen widget shows.
  *
- * "Used" is measured against the whole budget, the figure the user set, with
- * carry-over from an overspent month counted as already used (§4.4). Measuring
- * against what carry-over left would show a budget nobody chose. Either way,
- * 100% is the point where nothing is left.
+ * The percentage is this month's spending against the whole budget, so it always
+ * agrees with the two figures beside it (§4.4). Counting carry-over in it showed
+ * "₹3,255" next to "82% of ₹15,000". What carry-over leaves is a separate figure,
+ * there only when something was carried in.
  *
  * The bands are card utilisation's, deliberately. Two amber thresholds that
  * disagree by a few percent would read as a bug.
  */
 
-import { addMinor, clampMinorAtZero, type Minor } from './money';
+import { addMinor, clampMinorAtZero, subMinor, type Minor } from './money';
 import { utilisationBand, type UtilisationBand } from './utilisation';
 
 export type GlanceTone = UtilisationBand | 'over';
@@ -27,6 +27,13 @@ export type MonthGlance = {
   /** How much of the line to fill, 0–1. */
   fill: number;
   tone: GlanceTone;
+  /** What is left once carry-over is taken off; null when none was carried in. */
+  carried: {
+    /** Negative when over. */
+    remaining: Minor;
+    /** Carry-over and spending together are in the amber bands, or past them. */
+    isLow: boolean;
+  } | null;
 };
 
 export function toMonthGlance({
@@ -40,11 +47,12 @@ export function toMonthGlance({
 }): MonthGlance {
   if (budget <= 0) {
     return spent > 0
-      ? { spent, budget, percent: null, fill: 1, tone: 'over' }
-      : { spent, budget, percent: 0, fill: 0, tone: 'healthy' };
+      ? { spent, budget, percent: null, fill: 1, tone: 'over', carried: null }
+      : { spent, budget, percent: 0, fill: 0, tone: 'healthy', carried: null };
   }
 
-  const used = addMinor(carryOver, clampMinorAtZero(spent));
+  const used = clampMinorAtZero(spent);
+  const usedWithCarry = addMinor(carryOver, used);
   const ratio = used / budget;
 
   return {
@@ -54,7 +62,14 @@ export function toMonthGlance({
        of that shows one point less than was spent. */
     percent: Math.floor((used * 100) / budget),
     fill: Math.min(1, ratio),
-    tone: used > budget ? 'over' : utilisationBand(ratio),
+    tone: utilisationBand(ratio),
+    carried:
+      carryOver > 0
+        ? {
+            remaining: subMinor(budget, usedWithCarry),
+            isLow: utilisationBand(usedWithCarry / budget) !== 'healthy',
+          }
+        : null,
   };
 }
 

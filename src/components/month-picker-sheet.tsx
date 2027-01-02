@@ -5,8 +5,8 @@ import { Amount } from './amount';
 import { Meter } from './meter';
 import { Sheet } from './sheet';
 
-import type { PeriodResult } from '@/domain/budget';
-import { absMinor, formatMinor, speakMinor } from '@/domain/money';
+import { ownOverspend, type PeriodResult } from '@/domain/budget';
+import { formatMinor, ratio, speakMinor } from '@/domain/money';
 import {
   currentPeriod,
   formatPeriodLong,
@@ -27,7 +27,8 @@ export type MonthPickerSheetProps = {
 
 /**
  * What can honestly be said about the months listed, or nothing. Only finished
- * months are judged; the running one can still go either way.
+ * months are judged, and on their own spending rather than what they inherited;
+ * the running one can still go either way.
  */
 function subtitleFor(
   periods: readonly PeriodResult[],
@@ -38,7 +39,7 @@ function subtitleFor(
   const first = done[0];
   if (first === undefined || done.some((month) => month.budget <= 0)) return undefined;
 
-  const within = done.filter((month) => !month.isOverspent).length;
+  const within = done.filter((month) => ownOverspend(month) === 0).length;
   if (within < done.length) {
     return done.length === 1
       ? `${nameOf(first.period)} went over budget`
@@ -52,7 +53,7 @@ function subtitleFor(
   if (done.length === 1) return `${nameOf(first.period)} was within ${limit}`;
 
   /* "Every month" would read as including this one, which may be over already. */
-  const isOverNow = periods.some((month) => month.period === now && month.isOverspent);
+  const isOverNow = periods.some((month) => month.period === now && ownOverspend(month) > 0);
   return `Every ${isOverNow ? 'past ' : ''}month was within ${limit}`;
 }
 
@@ -62,7 +63,8 @@ function subtitleFor(
  * Newest first, so the first row is always the month being lived in: it is
  * the way back from any older one. Each row carries what that month cost and
  * how much of its budget that was, which is most of what anyone opens a list of
- * months to find.
+ * months to find. Overspending carried in from before is left out, or one bad
+ * month would be counted again in every month after it.
  */
 export function MonthPickerSheet({
   isOpen,
@@ -89,10 +91,17 @@ export function MonthPickerSheet({
         {rows.map((row) => {
           const isSelected = row.period === selected;
           const name = nameOf(row.period);
-          const { spent, available } = row;
-          const over = row.isOverspent ? absMinor(row.remaining) : null;
-          /* Carry-over can leave nothing to divide by. */
-          const progress = available > 0 ? spent / available : row.isOverspent ? 1 : 0;
+          const { spent, budget } = row;
+          const own = ownOverspend(row);
+          const over = own > 0 ? own : null;
+          const progress = budget > 0 ? ratio(spent, budget) : over !== null ? 1 : 0;
+          /* The running month's bar can look roomy when little is left. */
+          const afterCarry =
+            row.period !== now || row.carryOver === 0 || over !== null
+              ? null
+              : row.remaining > 0
+                ? `${formatMinor(row.remaining, { showFraction: row.remaining < 100 })} left after carry-over`
+                : 'Nothing left after carry-over';
 
           const spoken = [
             row.period === now ? 'This month' : null,
@@ -100,9 +109,8 @@ export function MonthPickerSheet({
             `${speakMinor(spent)} spent`,
             over !== null
               ? `${speakMinor(over)} over budget`
-              : row.budget > 0
-                ? `${speakMinor(row.remaining)} left`
-                : null,
+              : (afterCarry ??
+                (row.period === now && budget > 0 ? `${speakMinor(row.remaining)} left` : null)),
           ]
             .filter((part) => part !== null)
             .join(', ');
@@ -131,6 +139,10 @@ export function MonthPickerSheet({
               </View>
 
               <Meter progress={progress} tone={over === null ? 'accent' : 'danger'} />
+
+              {afterCarry !== null && (
+                <Typography className="type-caption text-muted">{afterCarry}</Typography>
+              )}
 
               {/* In words as well, so it does not rest on the red bar. */}
               {over !== null && (

@@ -17,7 +17,7 @@ import type { WidgetState } from './read';
 
 import { lineWeights, type GlanceTone } from '@/domain/glance';
 import { deepLink } from '@/domain/deep-link';
-import { formatMinor, speakMinor } from '@/domain/money';
+import { absMinor, formatMinor, speakMinor, type Minor } from '@/domain/money';
 import { formatPeriodMonth } from '@/domain/period';
 import { appScheme } from '@/features/navigation/app-scheme';
 
@@ -40,10 +40,14 @@ const RADIUS = 28;
 const PADDING_VERTICAL = 12;
 const LINE_HEIGHT = 8;
 const BUTTON_SIZE = 48;
+/* Below this there is no room for the carry-over line as well as the bar. */
+const ROOM_FOR_BOTH = 140;
 
 type Props = {
   state: WidgetState;
   palette: WidgetPalette | null;
+  /** In dp. */
+  height: number;
 };
 
 /** Below the top-level null check, where there is always a palette to paint with. */
@@ -56,14 +60,18 @@ type Painted = {
  * What the renderer is handed: one tree per theme, for Android to choose from.
  * Plain calls rather than a component, because the pair is not an element.
  */
-export function renderMonthGlance(state: WidgetState, palettes: WidgetPalettes | null) {
+export function renderMonthGlance(
+  state: WidgetState,
+  palettes: WidgetPalettes | null,
+  height: number,
+) {
   return {
-    light: <MonthGlanceWidget state={state} palette={palettes?.light ?? null} />,
-    dark: <MonthGlanceWidget state={state} palette={palettes?.dark ?? null} />,
+    light: <MonthGlanceWidget state={state} palette={palettes?.light ?? null} height={height} />,
+    dark: <MonthGlanceWidget state={state} palette={palettes?.dark ?? null} height={height} />,
   };
 }
 
-export function MonthGlanceWidget({ state, palette }: Props) {
+export function MonthGlanceWidget({ state, palette, height }: Props) {
   /* Only before the app has ever run — the palette is cached on first launch.
      Nothing to paint with, so the plainest thing that still opens the app. */
   if (palette === null) {
@@ -103,7 +111,25 @@ export function MonthGlanceWidget({ state, palette }: Props) {
       {/* Takes the slack, so the line sits on the bottom edge at any height. */}
       <FlexWidget style={{ flex: 1 }} />
 
-      {state.kind === 'glance' && (
+      {state.kind === 'glance' && state.glance.carried !== null && (
+        <TextWidget
+          text={carriedText(state.glance.carried.remaining, (value) =>
+            formatMinor(value, { currency: state.currency, showFraction: false }),
+          )}
+          maxLines={1}
+          truncate="END"
+          style={{
+            marginBottom: 4,
+            fontFamily: FONT_LABEL,
+            fontSize: 14,
+            color: state.glance.carried.isLow ? palette.heroAmberText : palette.heroForeground,
+          }}
+        />
+      )}
+
+      {/* On a small widget the carry-over line stands in for the bar: a bar with
+          room in it would mislead when little is left. */}
+      {state.kind === 'glance' && (state.glance.carried === null || height >= ROOM_FOR_BOTH) && (
         <UsageLine
           fill={state.glance.fill}
           caption={
@@ -126,10 +152,20 @@ export function MonthGlanceWidget({ state, palette }: Props) {
 const figureSize = (text: string): number =>
   text.length <= 9 ? 34 : text.length <= 11 ? 28 : 22;
 
+/** Names carry-over, or what is left would not square with the percentage. */
+const carriedText = (remaining: Minor, format: (value: Minor) => string): string =>
+  remaining === 0
+    ? 'Nothing left after carry-over'
+    : `${format(absMinor(remaining))} ${remaining > 0 ? 'left' : 'over'} after carry-over`;
+
 function Eyebrow({ state, palette }: Painted) {
   return (
     <TextWidget
-      text={state.kind === 'unavailable' ? 'Finly' : formatPeriodMonth(state.period)}
+      text={state.kind === 'unavailable'
+          ? 'Finly'
+          : state.kind === 'glance'
+            ? `Spent in ${formatPeriodMonth(state.period)}`
+            : formatPeriodMonth(state.period)}
       style={{ fontFamily: FONT_LABEL, fontSize: 15, color: palette.heroMuted }}
     />
   );
@@ -260,7 +296,11 @@ function describe(state: WidgetState): string {
         glance.percent === null
           ? 'Over budget'
           : `${glance.percent} percent of ${speakMinor(glance.budget, currency)} used`;
-      return `Finly, ${formatPeriodMonth(state.period)}. Spent ${spent}. ${used}.`;
+      const carried =
+        glance.carried === null
+          ? ''
+          : ` ${carriedText(glance.carried.remaining, (value) => speakMinor(value, currency))}.`;
+      return `Finly, ${formatPeriodMonth(state.period)}. Spent ${spent}. ${used}.${carried}`;
     }
   }
 }

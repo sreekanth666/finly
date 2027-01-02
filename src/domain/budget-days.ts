@@ -4,7 +4,7 @@
  * spend line in Insights all come from here.
  */
 
-import type { PeriodResult } from './budget';
+import { ownOverspend, type PeriodResult } from './budget';
 import { asMinor, ZERO_MINOR, type Minor } from './money';
 import {
   comparePeriods,
@@ -100,7 +100,10 @@ export function dailyAllowance(
   return asMinor(perDay - (perDay % 100));
 }
 
-/** Complete months in a row within budget, counting back from last month. */
+/**
+ * Complete months in a row within budget, counting back from last month. Judged
+ * on each month's own spending, as the month list does.
+ */
 export function budgetStreak(
   history: readonly PeriodResult[],
   now: number = Date.now(),
@@ -109,7 +112,7 @@ export function budgetStreak(
   const complete = history.filter((month) => month.period < current);
   let streak = 0;
   for (let index = complete.length - 1; index >= 0; index -= 1) {
-    if (complete[index]!.isOverspent) break;
+    if (ownOverspend(complete[index]!) > 0) break;
     streak += 1;
   }
   return streak;

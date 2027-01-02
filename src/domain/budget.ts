@@ -18,6 +18,7 @@
 
 import {
   clampMinorAtZero,
+  negateMinor,
   subMinor,
   ZERO_MINOR,
   type Minor,
@@ -46,9 +47,13 @@ export type PeriodResult = Period & {
  * that never happened: skipping an empty January carries December's overspend
  * into February as though January had been free.
  *
- * The first period ever recorded carries nothing.
+ * The first period ever recorded carries nothing. With `carriesOver` off (D23),
+ * nor does any other: every month has its whole budget.
  */
-export function buildCarryOverHistory(periods: readonly Period[]): PeriodResult[] {
+export function buildCarryOverHistory(
+  periods: readonly Period[],
+  { carriesOver = true }: { carriesOver?: boolean } = {},
+): PeriodResult[] {
   let carryOver: Minor = ZERO_MINOR;
 
   return periods.map((period) => {
@@ -62,8 +67,43 @@ export function buildCarryOverHistory(periods: readonly Period[]): PeriodResult[
       isOverspent: remaining < 0,
     };
 
-    carryOver = clampMinorAtZero(subMinor(period.spent, available));
+    if (carriesOver) carryOver = clampMinorAtZero(negateMinor(remaining));
 
     return result;
   });
+}
+
+/**
+ * What a month went over its own budget by, leaving out what it inherited.
+ * `isOverspent` and `remaining` include that, so a month can be overspent and
+ * have none of its own.
+ */
+export const ownOverspend = ({ budget, spent }: Period): Minor =>
+  clampMinorAtZero(subMinor(spent, budget));
+
+export type CarryChange = {
+  period: PeriodKey;
+  /** What the month added to the carry-over. Negative when it made some up. */
+  changeMinor: Minor;
+};
+
+/**
+ * The months behind what was carried into `period`, oldest first. They add up
+ * to exactly that figure: the walk goes back only as far as the last month that
+ * started clear, and no month after it can have been floored at zero.
+ */
+export function carryBreakdown(
+  history: readonly PeriodResult[],
+  period: PeriodKey,
+): CarryChange[] {
+  const rows: CarryChange[] = [];
+  let index = history.findIndex((month) => month.period === period);
+
+  while (index > 0 && history[index]!.carryOver > 0) {
+    index -= 1;
+    const { period: key, spent, budget } = history[index]!;
+    const changeMinor = subMinor(spent, budget);
+    if (changeMinor !== 0) rows.unshift({ period: key, changeMinor });
+  }
+  return rows;
 }

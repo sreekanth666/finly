@@ -72,7 +72,7 @@ function WidgetRedraw({
     saveWidgetPalettes(palettes);
     requestWidgetUpdate({
       widgetName: WIDGET_NAME,
-      renderWidget: () => renderMonthGlance(state, palettes),
+      renderWidget: ({ height }) => renderMonthGlance(state, palettes, height),
     }).catch(() => {
       // No widget placed, or the launcher refused; the next change tries again.
     });

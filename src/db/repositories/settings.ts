@@ -43,6 +43,14 @@ export const getFlag = (key: SettingKey, database: DbLike = db): boolean =>
 export const setFlag = (key: SettingKey, value: boolean, database: DbLike = db): void =>
   setSetting(key, value ? '1' : '0', database);
 
+/**
+ * Whether overspending comes off the next month (D23). Absent means on, which is
+ * how every install and backup from before the switch behaved. To change it, use
+ * `setCarryOverEnabled` in carry-over.ts, which brings the snapshots along.
+ */
+export const isCarryOverEnabled = (database: DbLike = db): boolean =>
+  getSetting('carry_over_enabled', database) !== '0';
+
 export function getMinorSetting(key: SettingKey, fallback: Minor, database: DbLike = db): Minor {
   const raw = getSetting(key, database);
   if (raw === null) return fallback;

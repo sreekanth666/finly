@@ -87,6 +87,8 @@ describe('budgetStreak and usualMonthlySpend', () => {
     expect(budgetStreak(history([6000, 100, 100]), NOW)).toBe(1);
     expect(budgetStreak(history([100, 6000, 100]), NOW)).toBe(0);
     expect(budgetStreak([], NOW)).toBe(0);
+    // 2,000 carried in puts the second month over, but not by its own spending.
+    expect(budgetStreak(history([7000, 4000, 100]), NOW)).toBe(1);
   });
 
   it('averages the complete months only, and needs two', () => {

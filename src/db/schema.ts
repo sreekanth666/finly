@@ -538,6 +538,8 @@ export type SettingKey =
   | 'profile_name'
   | 'currency'
   | 'monthly_budget_minor'
+  /** D23: overspending comes off the next month. A flag; on unless switched off. */
+  | 'carry_over_enabled'
   /** Earliest period whose carry-over snapshot is out of date. */
   | 'carry_dirty_from'
   /** JSON: which periods the last recompute actually moved, for the home notice. */
