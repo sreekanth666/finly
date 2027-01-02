@@ -25,7 +25,9 @@ export async function widgetTaskHandler({
     case 'WIDGET_ADDED':
     case 'WIDGET_UPDATE':
     case 'WIDGET_RESIZED':
-      renderWidget(renderMonthGlance(safeReadWidgetState(), loadWidgetPalettes()));
+      renderWidget(
+        renderMonthGlance(safeReadWidgetState(), loadWidgetPalettes(), widgetInfo.height),
+      );
       break;
     default:
       break;

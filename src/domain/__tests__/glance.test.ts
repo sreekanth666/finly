@@ -43,23 +43,30 @@ describe('toMonthGlance', () => {
     expect(glance(28000, 25000)).toMatchObject({ percent: 112, fill: 1, tone: 'over' });
   });
 
-  it('measures against the whole budget, with carry-over counted as used', () => {
-    // 9,046 carried in and 2,195 spent, of 15,000: not 36% of the 5,954 left over.
-    expect(glance(2195, 15000, 9046)).toMatchObject({
-      spent: rupees(2195),
-      budget: rupees(15000),
-      percent: 74,
-      tone: 'high',
+  it('measures this month against the whole budget, and keeps what was carried in apart', () => {
+    // 3,255 beside "82% of 15,000" is what a user reported as wrong.
+    expect(glance(3255, 15000, 9046.8)).toMatchObject({
+      spent: rupees(3255),
+      percent: 21,
+      tone: 'healthy',
+      carried: { remaining: rupees(2698.2), isLow: true },
     });
   });
 
-  it('is used up, not over, when carry-over takes exactly the budget', () => {
-    expect(glance(0, 15000, 15000)).toMatchObject({ percent: 100, fill: 1, tone: 'critical' });
+  it('says nothing about carry-over when there was none', () => {
+    expect(glance(3255, 15000).carried).toBeNull();
   });
 
-  it('is over once carry-over and spending pass the budget', () => {
-    expect(glance(1200, 15000, 15000)).toMatchObject({ percent: 108, fill: 1, tone: 'over' });
-    expect(glance(0, 15000, 18000)).toMatchObject({ percent: 120, fill: 1, tone: 'over' });
+  it('knows when carry-over has left nothing, or less than nothing', () => {
+    expect(glance(0, 15000, 15000).carried).toEqual({ remaining: 0, isLow: true });
+    expect(glance(1200, 15000, 15000)).toMatchObject({
+      percent: 8,
+      carried: { remaining: rupees(-1200), isLow: true },
+    });
+  });
+
+  it('is not low while there is plenty left after carry-over', () => {
+    expect(glance(1000, 15000, 500).carried).toEqual({ remaining: rupees(13500), isLow: false });
   });
 
   it('has no percentage when there is no budget and money went out', () => {

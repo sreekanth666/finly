@@ -22,7 +22,7 @@ import { newId } from '../id';
 import { budgets, type BudgetRow } from '../schema';
 import { writeTransaction } from '../transaction';
 import { earliestActivityPeriod, spentByPeriod } from './expenses';
-import { getMinorSetting, setMinorSetting } from './settings';
+import { getMinorSetting, isCarryOverEnabled, setMinorSetting } from './settings';
 
 /** ₹5,000 unless the user has said otherwise (§5). */
 export const FALLBACK_MONTHLY_BUDGET = asMinor(500000);
@@ -134,7 +134,7 @@ export function buildBudgetHistory(database: DbLike = db): PeriodResult[] {
     spent: spent.get(period) ?? asMinor(0),
   }));
 
-  return buildCarryOverHistory(periods);
+  return buildCarryOverHistory(periods, { carriesOver: isCarryOverEnabled(database) });
 }
 
 /** The current month's row of that history — what the home screen leads with. */

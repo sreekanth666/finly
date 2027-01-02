@@ -2,7 +2,9 @@ import { Typography } from 'heroui-native';
 import { Pressable, View } from 'react-native';
 
 import { Amount } from './amount';
+import { CarryOverNote } from './carry-over-note';
 
+import type { PeriodResult } from '@/domain/budget';
 import type { BudgetDayBar, BudgetDays } from '@/domain/budget-days';
 import { absMinor, formatMinor, speakMinor } from '@/domain/money';
 import { daysInMonth, formatPeriodLong, formatPeriodMonth, parsePeriod } from '@/domain/period';
@@ -27,7 +29,7 @@ function statusSentence(days: BudgetDays, isCurrent: boolean, month: string): st
   /* A budget that carry-over has taken whole. */
   if (days.status === 'no_budget') {
     return isCurrent
-      ? 'Last month’s overspend used up this budget'
+      ? 'Earlier overspending used up this budget'
       : `${month} had nothing left to spend`;
   }
   if (days.status === 'finished') return `${month} ended within budget`;
@@ -44,14 +46,17 @@ function barsSummary(days: BudgetDays): string {
 
 export type HomeHeroProps = {
   summary: BudgetSummary;
+  /** Every month on record, oldest first. */
+  history: readonly PeriodResult[];
   onPress: () => void;
 };
 
 /**
  * What is left of the month's budget, and how that compares with the calendar.
- * The whole card opens the budget.
+ * The card opens the budget; the carry-over line under it is its own button,
+ * since a screen reader cannot reach one button inside another.
  */
-export function HomeHero({ summary, onPress }: HomeHeroProps) {
+export function HomeHero({ summary, history, onPress }: HomeHeroProps) {
   const { period, isCurrent, days, remainingMinor, isOverspent, allowanceMinor } = summary;
   const month = formatPeriodMonth(period);
   const hasBudget = summary.budgetMinor > 0;
@@ -92,51 +97,54 @@ export function HomeHero({ summary, onPress }: HomeHeroProps) {
     .join('. ');
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={spoken}
-      accessibilityHint="Opens the monthly budget"
-      onPress={onPress}
-      className="gap-[18px] rounded-[28px] bg-hero px-[22px] pt-[22px] pb-5 active:opacity-80">
-      <View>
-        <Typography type="body" className="text-hero-muted">
-          {label}
-        </Typography>
-        <Amount
-          value={figure}
-          className="type-figure text-hero-foreground"
-          /* Paise only when they are all there is, so it never reads as zero. */
-          showFraction={figure > 0 && figure < 100}
-          fit
-          maxFontSizeMultiplier={1.2}
-        />
-        {allowance !== null && (
-          <Typography className="text-hero-foreground" style={LINE_18}>
-            {allowance}
+    <View className="rounded-[28px] bg-hero">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={spoken}
+        accessibilityHint="Opens the monthly budget"
+        onPress={onPress}
+        className="gap-[18px] px-[22px] pt-[22px] pb-5 active:opacity-80">
+        <View>
+          <Typography type="body" className="text-hero-muted">
+            {label}
           </Typography>
-        )}
-      </View>
+          <Amount
+            value={figure}
+            className="type-figure text-hero-foreground"
+            /* Paise only when they are all there is, so it never reads as zero. */
+            showFraction={figure > 0 && figure < 100}
+            fit
+            maxFontSizeMultiplier={1.2}
+          />
+          {allowance !== null && (
+            <Typography className="text-hero-foreground" style={LINE_18}>
+              {allowance}
+            </Typography>
+          )}
+        </View>
 
-      <View className="gap-2.5">
-        {hasBudget && (
-          <View
-            accessible
-            accessibilityRole="image"
-            accessibilityLabel={barsSummary(days)}
-            className="h-[30px] flex-row items-end gap-1">
-            {days.bars.map((bar, index) => (
-              <View
-                key={index}
-                /* Today stays tall when spending has reached it. */
-                className={`flex-1 rounded-[3px] ${index + 1 === days.today ? 'h-[30px]' : 'h-5'} ${BAR_FILLS[bar]}`}
-              />
-            ))}
-          </View>
-        )}
-        <Typography type="body-sm" weight="semibold" className="text-hero-amber-text">
-          {sentence}
-        </Typography>
-      </View>
-    </Pressable>
+        <View className="gap-2.5">
+          {hasBudget && (
+            <View
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel={barsSummary(days)}
+              className="h-[30px] flex-row items-end gap-1">
+              {days.bars.map((bar, index) => (
+                <View
+                  key={index}
+                  /* Today stays tall when spending has reached it. */
+                  className={`flex-1 rounded-[3px] ${index + 1 === days.today ? 'h-[30px]' : 'h-5'} ${BAR_FILLS[bar]}`}
+                />
+              ))}
+            </View>
+          )}
+          <Typography type="body-sm" weight="semibold" className="text-hero-amber-text">
+            {sentence}
+          </Typography>
+        </View>
+      </Pressable>
+      <CarryOverNote summary={summary} history={history} />
+    </View>
   );
 }

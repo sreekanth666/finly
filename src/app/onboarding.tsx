@@ -228,8 +228,8 @@ export default function OnboardingScreen() {
             />
           </View>
           <Typography className="type-body px-1 text-muted">
-            Only overspending carries into the next month, and it compounds. You can change this
-            whenever you like.
+            If you go over, the extra comes off the next month’s budget. Money left over does not
+            carry. You can change both the budget and this in Settings.
           </Typography>
         </>
       )}

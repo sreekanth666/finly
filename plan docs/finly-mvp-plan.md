@@ -60,6 +60,7 @@ reader can tell a decision from an accident.
 | D20 | **Card bill payments are their own records**, and a tracked card shows its **unpaid balance**: what the user said it owed at one moment, plus effective card spend since, minus payments since. Each card is anchored once, from its own app or statement, and can be re-anchored ("Adjust balance"). A card never anchored keeps D6's cycle spend. Payments come from the card screen, from card-bill alerts in the inbox (linked, not doubled, when a matching payment is already recorded), or by converting an expense that was really a bill payment | Paying the bill was the one money event with nowhere to go: logged as an expense it counted the card's purchases twice, and cycle spend could not fall when it was paid. The anchor exists because the app holds a card's purchases but never held the payments before them, so summing history would show a year of paid-off spending as owed |
 | D21 | **The reader may doubt a payment, never invent or discard one.** The rules and their gates decide what a message is. Two kinds of doubt move a debit the rules called a transaction from Needs review to Maybe, where it still counts in the badge, can still be confirmed, and is never batch-added: a rule's (a promotional `-P` sender id; an SMS with no sender id, bank or card digits), always on; and a small on-device model's, behind a switch that is off by default. The model is a hashed character and word n-gram logistic regression over the message's skeleton (D19), trained offline by `pnpm train:detector` and shipped as about 88 KB of int8 weights in TypeScript, with no native code. It scores only what no gate filed and no taught format (D18) read. A user's own confirmations and "not a payment" marks, counted per sender on the phone, pull its score toward their record; a discard teaches nothing. It ships doubting nothing until training finds a threshold that, on senders it never saw, demotes no more than 2% of real spending; `pnpm check` refuses any model that does more, loses money that moved, or was trained on another corpus. Its data is the corpus in `data/detector/`: skeletons only, from fixtures, written examples and reports users chose to send with "Help improve detection". Reader 4 also files what shows no sign of money, and outside SMS datasets are run through the whole pipeline with `pnpm detector:bench` before a release, never committed | Users reported offers, loan pitches and notices in Needs review. The rules catch payments well but read a message one pattern at a time, and some false positives only show as many weak signals together. Doubting rather than filtering keeps D17's promise that nothing is lost: a wrong doubt costs one tap. Measuring against a corpus split by sender, and shipping a model only when it earns it, keeps a model from trading the misses users never report for the false positives they do. No network: the model's evidence reaches the developer only in an email the user sends |
 | D22 | **The development build is a second app**, not a debug copy of the first: `APP_VARIANT=development` gives it the ID `com.thecstudio.finly.dev`, the name "Finly Dev" and the scheme `finly-dev`, from `app.config.ts` over `app.json`. Links the app builds for itself (the home-screen widget, the review notification) read the running build's scheme, never a literal `finly://` | A debug build cannot replace a release-signed install, and under the same ID it would share its storage and risk real data. Android keys an app by its ID, so a separate ID lets both sit on one phone. A scheme both apps answer to would send a widget tap or a notification to whichever the phone picked |
+| D23 | **Carry-over can be switched off**, in Settings → Monthly budget. On by default; off gives every month its whole budget, past months included, and touches no expense. Wherever it is on and changes a figure, the app says so and can show the months behind it | A user with a ₹15,000 budget and ₹3,255 spent was told 82% was gone. The sum was right, but nothing on screen mentioned the four overspent months in it, and not everyone wants last month to count |
 | D23 | **An account may hold a payment due day**, optional, 1–31, clamped in short months like the statement day. It is shown on Accounts and the card screen and orders the cards by whichever date comes next. It never reminds (D16) and never enters the budget or utilisation. The range is checked in the domain and the repository, not by a database `CHECK`, which would have meant rebuilding the table. Backups are version 5; a version 4 backup restores with the due day empty | "When do I pay this?" is the question a card screen is opened with, and the statement day alone does not answer it |
 | D24 | **The app follows the phone's light or dark theme**, with no setting of its own, in one design language: Anek Latin, flat cards with no borders, amber for what needs a look, a docked tab bar. A sentence or section appears only when the data supports it: no month-end estimate in a month's first days, and nothing is "likely to repeat" until it has been paid at least twice at a regular gap | One look everywhere, and figures that can be trusted because they are left out when they would be a guess |
 
@@ -163,8 +164,21 @@ Mar   available 5,000 − 400 = 4,600
 
 **Showing it.** A figure shown as "of ₹X" is always `budget(P)`, the amount the
 user set, never `available(P)`, which reads as a budget they did not choose. The
-home-screen widget counts carry-over as already used:
-`(carryOver(P) + spent(P)) / budget(P)`.
+home-screen widget's percentage and the month list's bars are this month alone,
+`spent(P) / budget(P)`, so they agree with the figures beside them. When something
+was carried in, the widget adds `remaining(P)` as "left after carry-over", in place
+of the bar when it is too short for both. The
+month list says a month went over only by its own `spent(P) − budget(P)`.
+
+**Explaining it.** When `carryOver(P) > 0` the Home card says how much was carried
+over and from which month, and opens a sheet that adds it up: each month back to
+the last one that started clear, as `spent − budget` (a month that made some up is
+negative), below budget − carry-over − spent = remaining. The rows always sum to
+`carryOver(P)`.
+
+**Switching it off (D23).** With `carry_over_enabled` = '0', `carryOver(P) = 0` for
+every P. Absent means on. The stored snapshots move with the switch, without the
+notice of §4.3.
 
 **Caching.** `carry_over_minor` is stored on the `budgets` row so the home screen
 never walks the full history. It is invalidated and recomputed forward whenever
@@ -470,7 +484,8 @@ load in Expo Go.
 
 The month as a title that opens a list of every month with what each cost, and
 Settings · a **hero card** with what is left (`remaining(P)`; "over" when
-overspent), the per-day figure it implies, and one bar for each day of the month.
+overspent), the per-day figure it implies, one bar for each day of the month, and,
+when something was carried in, how much and from when, which opens the explanation (§4.4).
 The share of the budget spent is turned into days: that many bars are white, the
 days since then up to yesterday are amber (days saved), today is tall and the
 rest are dim, so "6 days ahead of your budget" can be counted. When spending is
@@ -478,7 +493,7 @@ ahead of the calendar there are no amber bars and the text says by how many
 days. The card opens Monthly budget · an amber card when detected expenses are
 waiting, opening the inbox · **Everything in {month}**, budget and off budget
 together (D3), opening Insights · the latest expenses. A notice appears above the
-card when a settlement changed an earlier month.
+card when an edit or a settlement changed what was carried into a past month.
 
 ### 7.2 Add / Edit expense — the flow that has to be excellent
 

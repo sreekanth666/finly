@@ -15,11 +15,13 @@ import { useExpenseFeed } from '@/features/expenses/hooks';
 import { useInsightsMore, useInsightsTop } from '@/features/insights/hooks';
 import { rupees } from '@/domain/money';
 
+import { flushCarryOver, getCarryOverNotice, markCarryDirty, setCarryOverEnabled } from '../carry-over';
+import { buildBudgetHistory, getBudget } from '../repositories/budgets';
 import { createAccount, getAccount, updateAccount } from '../repositories/accounts';
 import { captureStats, confirmCandidate, getCandidateDetail, undoConfirm } from '../repositories/captures';
 import { sumExpenses, updateExpenseFields } from '../repositories/expenses';
 import { listRules } from '../repositories/rules';
-import { getSetting, setSetting } from '../repositories/settings';
+import { deleteSetting, getSetting, isCarryOverEnabled, setSetting } from '../repositories/settings';
 import { drizzleOver } from './drizzle-support';
 import { insertExpense, insertSettlement, openMigratedDatabase, seedCatalogue } from './support';
 
@@ -183,6 +185,66 @@ describe('budget summary', () => {
     expect(summary.days).toMatchObject({ budgetDaysUsed: 16, dayDelta: 6 });
     expect(summary.recentMonths.map((m) => m.period)).toEqual(['2026-10', '2026-11', '2026-12']);
     expect(useBudgetSummary('2025-01').data!.spentMinor).toBe(0);
+  });
+});
+
+describe('the carry-over switch', () => {
+  /* 5,000 a month: October is over by 1,000 and November by 500 more. */
+  beforeEach(() => {
+    spend(10, 5, 6000);
+    spend(11, 5, 5500);
+    spend(12, 5, 2000);
+    markCarryDirty('2026-10', database);
+    flushCarryOver(database);
+  });
+
+  const carried = () => buildBudgetHistory(database).map((month) => month.carryOver);
+
+  it('is on until it is turned off', () => {
+    expect(isCarryOverEnabled(database)).toBe(true);
+    expect(carried()).toEqual([0, rupees(1000), rupees(1500)]);
+  });
+
+  it('gives every month its whole budget when off, and puts it all back when on', () => {
+    setCarryOverEnabled(false, database);
+    expect(carried()).toEqual([0, 0, 0]);
+    expect(useBudgetSummary('2026-12').data).toMatchObject({
+      carryOverMinor: 0,
+      remainingMinor: rupees(3000),
+    });
+
+    setCarryOverEnabled(true, database);
+    expect(carried()).toEqual([0, rupees(1000), rupees(1500)]);
+  });
+
+  it('brings the snapshots along without announcing that past months changed', () => {
+    setCarryOverEnabled(false, database);
+    expect(getBudget('2026-11', database)?.carryOverMinor).toBe(0);
+    expect(flushCarryOver(database)).toEqual([]);
+    expect(getCarryOverNotice(database).periods).toEqual([]);
+
+    setCarryOverEnabled(true, database);
+    expect(getBudget('2026-12', database)?.carryOverMinor).toBe(rupees(1500));
+    expect(getCarryOverNotice(database).periods).toEqual([]);
+  });
+
+  it('still announces a past month that an edit moved', () => {
+    spend(10, 6, 300);
+    markCarryDirty('2026-10', database);
+    expect(flushCarryOver(database)).toEqual(['2026-11']);
+    expect(getCarryOverNotice(database).periods).toEqual(['2026-11']);
+  });
+
+  it('survives a backup, and is on after restoring one from before it existed', async () => {
+    setCarryOverEnabled(false, database);
+    const backup = validateBackup(JSON.parse(JSON.stringify(buildBackup(database))));
+    deleteSetting('carry_over_enabled', database);
+    const older = validateBackup(JSON.parse(JSON.stringify(buildBackup(database))));
+
+    await restoreBackup(backup, database);
+    expect(isCarryOverEnabled(database)).toBe(false);
+    await restoreBackup(older, database);
+    expect(isCarryOverEnabled(database)).toBe(true);
   });
 });
 

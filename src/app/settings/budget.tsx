@@ -12,12 +12,15 @@ import { GroupCard } from '@/components/group-card';
 import { SectionHeader } from '@/components/section-header';
 import { EmptyState } from '@/components/empty-state';
 import { ErrorState } from '@/components/error-state';
+import { ToggleRow } from '@/components/toggle';
 import { setDefaultMonthlyBudget } from '@/db/repositories/budgets';
 import { useAction, useSubmitOnce } from '@/db/use-action';
 import {
   useBudgetHistory,
   useBudgetSummary,
+  useCarryOverEnabled,
   useDefaultMonthlyBudget,
+  useSetCarryOverEnabled,
   type BudgetSummary,
 } from '@/features/budget/hooks';
 import { dailyAllowance } from '@/domain/budget-days';
@@ -38,11 +41,17 @@ const money = (value: Minor): string => formatMinor(value, { showFraction: value
 /** Spelled out per state so the compiler sees both. */
 const PERIOD_STATUS = {
   over: { label: 'Overspent', text: 'text-danger' },
+  /* The figure includes what was carried in, so it is not this month's alone. */
+  overWithCarry: { label: 'Over with carry-over', text: 'text-danger' },
   under: { label: 'Left over', text: 'text-muted' },
 } as const;
 
 function PeriodRow({ period }: { period: PeriodResult }) {
-  const status = period.isOverspent ? PERIOD_STATUS.over : PERIOD_STATUS.under;
+  const status = !period.isOverspent
+    ? PERIOD_STATUS.under
+    : period.carryOver > 0
+      ? PERIOD_STATUS.overWithCarry
+      : PERIOD_STATUS.over;
 
   return (
     <View className="gap-1 py-3">
@@ -102,6 +111,8 @@ export default function BudgetSettingsScreen() {
   const stored = useDefaultMonthlyBudget();
   const historyQuery = useBudgetHistory();
   const month = useBudgetSummary(currentPeriod());
+  const carryOver = useCarryOverEnabled();
+  const setCarryOver = useSetCarryOverEnabled();
   const save = useAction(setDefaultMonthlyBudget);
   /* Saving leaves the screen, so it happens once however often it is pressed. */
   const saveOnce = useSubmitOnce(async (amountMinor: Minor) => {
@@ -124,7 +135,7 @@ export default function BudgetSettingsScreen() {
   const isChanged = stored.data !== undefined && amountMinor !== stored.data;
   const canSave = amountMinor > 0 && isChanged && !save.isPending;
 
-  const error = stored.error ?? historyQuery.error ?? month.error;
+  const error = stored.error ?? historyQuery.error ?? month.error ?? carryOver.error;
 
   return (
     <FormScreen
@@ -157,9 +168,25 @@ export default function BudgetSettingsScreen() {
         )}
       </View>
 
-      <Typography type="body" color="muted" className="px-5">
-        If you go over, the extra comes off next month. Money left over does not carry.
-      </Typography>
+      <View className="gap-2">
+        <ToggleRow
+          card
+          label="Carry overspending into next month"
+          description={
+            carryOver.data === false
+              ? 'Off. Every month starts with the full budget.'
+              : 'If you go over, the extra comes off next month, until you make it up. Money left over does not carry.'
+          }
+          value={carryOver.data ?? true}
+          isDisabled={carryOver.data === undefined || setCarryOver.isPending}
+          onValueChange={(next) => void setCarryOver.run(next)}
+        />
+        {setCarryOver.errorMessage !== null && (
+          <Typography accessibilityRole="alert" className="type-caption px-5 text-danger">
+            {setCarryOver.errorMessage}
+          </Typography>
+        )}
+      </View>
 
       {error !== null ? (
         <ErrorState
@@ -168,6 +195,7 @@ export default function BudgetSettingsScreen() {
             stored.refetch();
             historyQuery.refetch();
             month.refetch();
+            carryOver.refetch();
           }}
         />
       ) : (
@@ -180,13 +208,13 @@ export default function BudgetSettingsScreen() {
           )}
 
           <SectionHeader
-            label="Carry-over history"
+            label={carryOver.data === false ? 'Past months' : 'Carry-over history'}
             trailing={history.length > 0 ? 'Newest first' : undefined}
           />
           {historyQuery.data === undefined ? null : history.length === 0 ? (
             <EmptyState
               title="No history yet"
-              description="Once you have a month of expenses, its carry-over shows up here."
+              description="Once you have a month of expenses, it shows up here."
             />
           ) : (
             <GroupCard>
